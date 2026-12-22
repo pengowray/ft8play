@@ -2,7 +2,7 @@
 // transmitter, in the right slots, while transmitting is enabled. No DOM.
 //
 // Safety rules:
-//   - nothing is transmitted unless enabled() is true (the page asks the user every session)
+//   - nothing is transmitted unless enabled() is true (the user enables it for each QSO)
 //   - nothing starts by itself: a QSO starts only when the user calls CQ or answers a decode
 //   - halt() stops the current transmission at once and turns transmitting off
 //   - transmitting is turned off when a QSO is complete, or when a call gets no reply
@@ -148,7 +148,9 @@ export class QsoController extends EventTarget {
      * but the user has to enable transmit.
      */
     turnOffIfFinished(stateBefore) {
-        if (this.state !== stateBefore && (this.state === STATE.DONE || this.state === STATE.IDLE)) this.enabled = false;
+        if (this.state === stateBefore || (this.state !== STATE.DONE && this.state !== STATE.IDLE)) return;
+        this.enabled = false;
+        this.tx.halt(); // a repeat that began before the last decodes arrived
     }
 
     /** If a booked transmission hasn't started and the next message changed, replace it. */

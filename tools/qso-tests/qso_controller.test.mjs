@@ -146,3 +146,22 @@ test('transmit turns off when calling gets no reply', () => {
     assert.equal(qso.seq.gaveUp, true);
     assert.equal(qso.enabled, false);
 });
+
+test('a repeat that is already being sent stops when the QSO is complete', () => {
+    let now = EVEN_SLOT_MS + 14800;
+    const clock = new SlotClock({ now: () => now });
+    const transmitter = new Transmitter({ clock });
+    transmitter.output = null;
+    const qso = new QsoController({ clock, transmitter });
+    qso.setStation('K1ABC', 'FN42');
+    qso.callCq({ even: false });
+    Object.assign(qso.seq, { state: 'roger', dxCall: 'WA9XYZ', sentReport: '+00', rcvdReport: '-05', nextKey: 'tx3' });
+    qso.setEnabled(true);
+    assert.ok(transmitter.current);
+    now = EVEN_SLOT_MS + 15800; // on air when their 73 is decoded late
+    const text = 'K1ABC WA9XYZ 73';
+    qso.onDecodes({ slot: clock.slotIndex(now) - 1, decodes: [{ text, bits: transmitter.prepare(text).c77, snr: 0 }] });
+    assert.equal(qso.state, 'done');
+    assert.equal(qso.enabled, false);
+    assert.equal(transmitter.current, null);
+});

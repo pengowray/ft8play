@@ -58,9 +58,9 @@ export class ReceivePanel extends EventTarget {
         });
     }
 
-    /** True while receiving the simulated test signals (nothing is really transmitted). */
+    /** True while Test signals is chosen, also before receiving starts: nothing is really transmitted. */
     get testMode() {
-        return !!this.source && this.kind === 'test';
+        return (this.kind ?? this.selectedKind) === 'test';
     }
 
     /** True when decodes come from real signals, which can be used to correct the clock. */
