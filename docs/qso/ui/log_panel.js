@@ -5,7 +5,7 @@
 import { parseAdif } from '../adif.js';
 import { bandLabel, bandName } from '../bands.js';
 import { LogEditor } from './log_editor.js';
-import { $, formatMHz } from './dom.js';
+import { $, EDIT_ICON, formatMHz } from './dom.js';
 
 const qsos = (n) => `${n} ${n === 1 ? 'QSO' : 'QSOs'}`;
 const ROWS = 100; // QSOs shown until "Show all" is pressed
@@ -50,8 +50,6 @@ function utcDateTime(ms) {
     const d = new Date(ms);
     return [`${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`, `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`];
 }
-
-const EDIT_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3a2.8 2.8 0 0 1 4 4L7.5 20.5 2 22l1.5-5.5z"/><path d="m15 5 4 4"/></svg>';
 
 /** A cell made of parts that a narrow screen may put on separate lines, e.g. date and time. */
 function partsCell(parts) {

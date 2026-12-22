@@ -1,6 +1,6 @@
 /* What the colours mean:
      yellow (--to-me)  a message to my call
-     green (--cq)      a station calling CQ; (--on) receiving, or transmit enabled
+     green (--cq)      a CQ from a station not worked on this band; (--on) receiving, or transmit enabled
      blue (--accent)   the main action, the selected message, the next message to send
      purple (--test)   test mode: nothing is really transmitted
      red (--on-air)    on air; (--error) an error. */
@@ -185,10 +185,12 @@ button.quiet:hover:not(:disabled) { color: var(--text); text-decoration: underli
 /* Quieter than "To you": there are many of these. */
 .ba-own .ba-tag { background: none; color: var(--muted); padding: 1px 0; }
 .ba-cq .ba-tag { background: none; color: var(--cq-text); padding: 1px 0; }
+.ba-msg .ba-tag.ba-worked { background: none; color: var(--muted); padding: 1px 0; }
 .ba-empty { color: var(--muted); }
 .band-activity tbody tr:not(.ba-slot, .ba-answer):hover { outline: 1px solid var(--line); outline-offset: -1px; }
 
-.station-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.station-line { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; margin: 0 0 8px; font-size: 14px; }
+.station-fields { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; align-items: end; }
 .station-help { margin: 4px 0 12px; }
 .station-fields label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
 .station-fields input { text-transform: uppercase; width: 100%; }
@@ -238,7 +240,10 @@ button.quiet:hover:not(:disabled) { color: var(--text); text-decoration: underli
 }
 /* Red only on air. In test mode (above) nothing is transmitted. */
 .transmitting .tx-banner { background: var(--on-air); border-color: var(--on-air); color: #fff; }
+.tx-banner[data-state="waiting"], .tx-banner[data-state="off"] { background: var(--slot-bg); border-color: var(--line); }
+.tx-banner[data-state="waiting"] { border-color: var(--on); }
 .tx-banner { font-variant-numeric: tabular-nums; }
+.tx-banner button { order: -1; } /* at the left, where the length of the text doesn't move it */
 .tx-banner strong { text-transform: uppercase; letter-spacing: 0.05em; }
 @media (max-width: 640px) {
     /* Halt TX beside the text, so the banner covers less of the page. */
@@ -247,14 +252,11 @@ button.quiet:hover:not(:disabled) { color: var(--text); text-decoration: underli
     /* The time left goes beside the label, so that the message fits one line. */
     #tx-banner-left { grid-area: 1 / 2; font-size: 14px; line-height: 22px; }
     .tx-banner > span:has(#tx-banner-text) { grid-area: 2 / 1 / auto / span 2; }
-    .tx-banner button { grid-area: 1 / 3 / span 2; }
+    .tx-banner button { grid-area: 1 / 3 / span 2; order: 0; }
     #tx-banner-freq { display: none; }
 }
-/* Halt TX always works. It is grey while there is nothing to stop, and red during a transmission. */
 button.halt { font-weight: 700; }
-.tx-idle button.halt { color: var(--muted); } /* same weight, so that its width doesn't change */
-.transmitting button.halt { background: var(--on-air); color: #fff; border-color: var(--on-air); }
-.transmitting .tx-banner button.halt { background: #fff; color: var(--on-air); border-color: #fff; }
+.transmitting button.halt { background: #fff; color: var(--on-air); border-color: #fff; }
 .columns { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 12px; align-items: start; }
 .columns > section { margin-bottom: 12px; }
 /* In one column the message list scrolls in its own box, or it would push the Transmit panel far
@@ -270,10 +272,9 @@ button.halt { font-weight: 700; }
     .ba-answer .tx-blocker { margin: 2px 0 0; }
 }
 .qso-state { font-weight: 600; margin: 0 0 8px; }
-/* Enable transmit fills the row, so its two labels don't move Halt TX. It is filled (primary) while
+/* Enable transmit fills the row. It is filled (primary) while
    a message is waiting for it, and outlined in green while transmit is enabled. */
-.tx-main { display: flex; gap: 8px; margin-bottom: 8px; }
-.tx-enable { flex: 1; min-height: 48px; font-weight: 600; font-size: 15px; }
+.tx-enable { display: block; width: 100%; margin-bottom: 8px; min-height: 48px; font-weight: 600; font-size: 15px; }
 .tx-enable.on { border: 2px solid var(--on); background: var(--slot-bg); cursor: default; }
 .tx-enable.on::before { content: "● "; color: var(--on); }
 .qso-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
@@ -295,7 +296,6 @@ button.halt { font-weight: 700; }
 /* Under Enable transmit: sending now, when the next transmission is, or what is missing (a link).
    The same height for each, so that the buttons below don't move. */
 .tx-status { display: flex; align-items: center; min-height: 28px; margin: 0 0 8px; font-size: 14px; font-variant-numeric: tabular-nums; }
-.transmitting .tx-status { color: var(--error); font-weight: 600; }
 /* What to do before answering. Not an error, so not red. */
 .tx-blocker { font-size: 13px; }
 /* Text that moves the focus to a field. */

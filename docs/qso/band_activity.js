@@ -1,6 +1,8 @@
 // Band activity: decoded messages, newest slot first, sorted by frequency within a slot.
 // Messages addressed to my call are marked strongly; CQ calls lightly.
 
+import { parseMessageParts } from '../ft8_parts.js';
+
 const MAX_SLOTS = 40;
 
 const pad2 = (n) => String(n).padStart(2, '0');
@@ -14,15 +16,17 @@ export class BandActivity {
      * @param {HTMLElement} root element containing a <tbody>-less <table> and an .ba-empty element
      * @param {{onHover?: (decode: object|null) => void, onSelect?: (decode: object) => void,
      *          onPick?: (decode: object) => void, onAnswer?: () => void,
-     *          isOwn?: (decode: object, slot: number) => boolean}} options
-     *   isOwn: whether a decode is my own transmission
+     *          isOwn?: (decode: object, slot: number) => boolean,
+     *          worked?: (call: string) => ({bands: string[], anyBandUnknown: boolean, last: number}|null)}} options
+     *   isOwn: whether a decode is my own transmission; worked: earlier QSOs with a station (see LogBook)
      */
-    constructor(root, { onHover = () => {}, onSelect = () => {}, onPick = () => {}, onAnswer = () => {}, isOwn = () => false } = {}) {
+    constructor(root, { onHover = () => {}, onSelect = () => {}, onPick = () => {}, onAnswer = () => {}, isOwn = () => false, worked = () => null } = {}) {
         this.root = root;
         this.table = root.querySelector('table');
         this.empty = root.querySelector('.ba-empty');
         this.help = root.querySelector('.help'); // how to answer: until a message is selected
         this.isOwn = isOwn;
+        this.worked = worked;
         this.onHover = onHover;
         this.onSelect = onSelect; // click: select a decode
         this.onPick = onPick;     // double-click or Enter: answer it
@@ -44,13 +48,23 @@ export class BandActivity {
 
     setMyCall(call) {
         this.myCall = (call || '').trim().toUpperCase();
+        this.render();
+    }
+
+    /** Draws every slot again, e.g. when the log has changed. Keeps the keyboard focus. */
+    render() {
+        const focused = document.activeElement;
+        const row = [...this.table.rows].indexOf(focused);
+        const inTable = this.table.contains(focused);
         for (const s of this.slots) this.renderSlot(s);
+        if (inTable) (row < 0 ? focused : this.table.rows[row])?.focus({ preventScroll: true });
     }
 
     /**
      * @param {{slot: any, start: number|null, label: string|null, decodes: Array}} result
+     * @param {string|null} band the band received, such as '40 m', or null if not known
      */
-    addSlot({ slot, start, label, receivedSeconds, decodes }) {
+    addSlot({ slot, start, label, receivedSeconds, decodes }, band = null) {
         // A slot is decoded in parts if receiving stopped and started again during it: show it once.
         const same = this.slots.find((s) => s.key === slot);
         if (same) {
@@ -71,7 +85,7 @@ export class BandActivity {
             this.renderSlot(same);
             return;
         }
-        const s = { key: slot, title, decodes, receivedSeconds, tbody: document.createElement('tbody') };
+        const s = { key: slot, title, decodes, receivedSeconds, band, tbody: document.createElement('tbody') };
         this.slots.unshift(s);
         this.renderSlot(s);
         // Where the list scrolls in its own box (see qso.css), keep the messages in place if the
@@ -95,6 +109,19 @@ export class BandActivity {
         return '';
     }
 
+    /** For a station that is in the log: what the tag says, and whether it was worked on this band. */
+    workedTag(d, band) {
+        const from = parseMessageParts(d.bits, d.text)?.from?.text?.replace(/[<>]/g, '');
+        const log = from ? this.worked(from) : null;
+        if (!log) return null;
+        const { bands, anyBandUnknown, last } = log;
+        const text = !bands.length ? 'Worked before' : bands.length > 2 ? `Worked: ${bands.length} bands` : `Worked: ${bands.join(', ')}`;
+        const date = new Date(last).toISOString().slice(0, 10);
+        const where = bands.length ? `Worked on ${bands.join(', ')}` : 'Band not recorded';
+        const title = `${where}. Last QSO: ${date}`;
+        return { text, title, sameBand: !band || anyBandUnknown || bands.includes(band) };
+    }
+
     renderSlot(s) {
         const rows = [];
         const header = document.createElement('tr');
@@ -109,7 +136,10 @@ export class BandActivity {
         for (const d of s.decodes) {
             const tr = document.createElement('tr');
             const kind = this.isOwn(d, s.key) ? 'own' : this.classify(d.text);
-            if (kind) tr.className = `ba-${kind}`;
+            // Only for messages that the user may answer. Green is for a CQ that would be a new QSO.
+            const worked = kind === 'cq' || kind === 'to-me' ? this.workedTag(d, s.band) : null;
+            const label = { 'to-me': 'To you', cq: worked ? null : 'Calling CQ', own: 'Sent by you' }[kind];
+            if (kind && !(kind === 'cq' && worked?.sameBand)) tr.className = `ba-${kind}`;
             const cells = [
                 d.snr == null ? '' : String(Math.round(d.snr)),
                 d.dt.toFixed(1).replace(/^-0\.0$/, '0.0'),
@@ -121,13 +151,11 @@ export class BandActivity {
                 td.textContent = value;
                 if (i === 3) {
                     td.className = 'ba-msg';
-                    const label = { 'to-me': 'To you', cq: 'Calling CQ', own: 'Sent by you' }[kind];
-                    if (label) {
-                        const tag = document.createElement('span');
-                        tag.className = 'ba-tag';
-                        tag.textContent = label;
-                        td.append(document.createElement('wbr'), tag); // a tag that doesn't fit wraps by itself
-                    }
+                    const tags = [];
+                    if (label) tags.push({ className: 'ba-tag', textContent: label });
+                    if (worked) tags.push({ className: 'ba-tag ba-worked', textContent: worked.text, title: worked.title });
+                    // A tag that doesn't fit wraps by itself.
+                    for (const t of tags) td.append(document.createElement('wbr'), Object.assign(document.createElement('span'), t));
                 }
                 tr.appendChild(td);
             });

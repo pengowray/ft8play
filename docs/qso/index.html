@@ -143,16 +143,17 @@
     <section class="qso" aria-labelledby="qso-heading">
         <h2 id="qso-heading">Transmit</h2>
         <p id="tx-test-note" class="tx-test-note" hidden>Test mode: the radio is not keyed and no audio is played.</p>
-        <div class="station-fields">
-            <label>My call <input id="my-call" autocomplete="off" spellcheck="false" placeholder="e.g. K1ABC"></label>
-            <label>My grid <input id="my-grid" autocomplete="off" spellcheck="false" placeholder="e.g. FN42"></label>
+        <p id="station-line" class="station-line" hidden>My station: <strong id="station-text"></strong> <button type="button" id="station-edit" class="icon" title="Edit My call and My grid. Both are saved in this browser."></button></p>
+        <div id="station-form">
+            <div class="station-fields">
+                <label>My call <input id="my-call" autocomplete="off" spellcheck="false" placeholder="e.g. K1ABC"></label>
+                <label>My grid <input id="my-grid" autocomplete="off" spellcheck="false" placeholder="e.g. FN42"></label>
+                <button type="button" id="station-done">Done</button>
+            </div>
+            <p class="help station-help">My call and My grid are saved in this browser only.</p>
         </div>
-        <p class="help station-help">My call and My grid are saved in this browser only.</p>
         <p id="qso-state" class="qso-state">Not in a QSO</p>
-        <div class="tx-main">
-            <button type="button" id="tx-enable" class="tx-enable">Enable transmit</button>
-            <button type="button" class="halt" data-halt title="Stops sending at once; press Enable transmit to continue.">Halt TX</button>
-        </div>
+        <button type="button" id="tx-enable" class="tx-enable">Enable transmit</button>
         <p id="tx-status" class="tx-status"></p>
         <div class="qso-actions">
             <button type="button" id="call-cq">Call CQ</button>

@@ -11,12 +11,14 @@ import { BandActivity, utcTime } from './band_activity.js';
 import { Transmitter, SOUND_CARD } from './tx.js';
 import { QsoController } from './qso_controller.js';
 import { RadioControl } from './radio/radio_control.js';
-import { $, store } from './ui/dom.js';
+import { $ } from './ui/dom.js';
 import { ReceivePanel } from './ui/receive_panel.js';
 import { RadioPanel, connectPtt } from './ui/radio_panel.js';
 import { TransmitPanel } from './ui/transmit_panel.js';
 import { LogPanel } from './ui/log_panel.js';
+import { StationPanel } from './ui/station_panel.js';
 import { LogBook } from './logbook.js';
+import { bandName } from './bands.js';
 import { Dial } from './dial.js';
 import { ClockDisplay } from './ui/clock_display.js';
 
@@ -29,6 +31,7 @@ const transmitter = new Transmitter({ clock });
 const qso = new QsoController({ clock, transmitter });
 const radio = new RadioControl({ fake: params.has('fake-radio'), clock });
 const dial = new Dial();
+const logbook = new LogBook();
 
 const receive = new ReceivePanel({ clock, pipeline, dial, radio, fakeRtl: params.has('fake-rtlsdr') });
 const onError = (message) => receive.showError(message);
@@ -42,6 +45,7 @@ const bandActivity = new BandActivity(document.querySelector('.band-activity'), 
     onHover: (d) => waterfall.showSignal(d ? d.freqHz : null),
     onSelect: (d) => transmit.select(d),
     isOwn: (d, slot) => qso.isOwn(d, slot),
+    worked: (call) => logbook.worked(call, { test: testMode() }),
     onPick: (d) => {
         transmit.select(d);
         // During a QSO this only selects the message: its Answer button says that the QSO will be abandoned.
@@ -56,27 +60,11 @@ const bandActivity = new BandActivity(document.querySelector('.band-activity'), 
 new RadioPanel({ radio, dial, onError });
 radio.addEventListener('change', () => receive.renderDialChoice());
 connectPtt({ transmitter, radio, testMode, halt: () => qso.halt(), onError });
-const logbook = new LogBook();
 new LogPanel(logbook);
+logbook.addEventListener('change', () => bandActivity.render());
 const clockDisplay = new ClockDisplay(clock);
 
-// ---- My station ----
-const myCallInput = $('my-call');
-const myGridInput = $('my-grid');
-myCallInput.value = store.get('myCall');
-myGridInput.value = store.get('myGrid');
-function applyMyCall() {
-    const call = myCallInput.value.trim().toUpperCase();
-    const grid = myGridInput.value.trim().toUpperCase();
-    store.set('myCall', call);
-    store.set('myGrid', grid);
-    pipeline.setMyCall(call);
-    bandActivity.setMyCall(call);
-    qso.setStation(call, grid);
-}
-myCallInput.addEventListener('change', applyMyCall);
-myGridInput.addEventListener('change', applyMyCall);
-applyMyCall();
+new StationPanel({ qso, onChange: (call) => { pipeline.setMyCall(call); bandActivity.setMyCall(call); } });
 
 // The waterfall help starts closed on a phone, where it would fill a third of the screen.
 if (matchMedia('(max-width: 640px)').matches) document.querySelector('.wf-help').open = false;
@@ -90,7 +78,7 @@ pipeline.addEventListener('slot', (e) => {
 pipeline.addEventListener('row', (e) => waterfall.addRow(e.detail.row, e.detail.time));
 pipeline.addEventListener('decodes', (e) => {
     const result = e.detail;
-    bandActivity.addSlot(result);
+    bandActivity.addSlot(result, receive.realSignals && receive.kind !== 'file' ? bandName(dial.hz) : null);
     waterfall.addDecodes(result.slot, result.decodes.map((d) => ({ ...d, first: bandActivity.classify(d.text) === 'to-me' })));
     qso.onDecodes(result);
     // Correct the clock from received signals, but not from simulated ones.
@@ -110,7 +98,7 @@ function chooseTxOutput() {
     transmit.halt();
     transmitter.output = output;
 }
-receive.addEventListener('change', () => { chooseTxOutput(); transmit.render(); });
+receive.addEventListener('change', () => { chooseTxOutput(); transmit.render(); bandActivity.render(); });
 chooseTxOutput();
 transmit.render();
 radio.addEventListener('change', chooseTxOutput);

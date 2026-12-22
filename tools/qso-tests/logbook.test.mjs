@@ -206,3 +206,20 @@ test('without storage the log can still be edited in the page', () => {
     assert.equal(log.importEntries([qso({ dxCall: 'JA1XYZ' })]).ids.length, 1);
     assert.deepEqual(log.saved.map(e => e.dxCall).sort(), ['JA1XYZ', 'W9XYZ']);
 });
+
+test('worked: bands and last QSO of a station; test QSOs only in test mode', () => {
+    const log = new LogBook({ storage: memoryStorage() });
+    assert.equal(log.worked('W9XYZ'), null);
+    const later = Date.parse('2026-11-02T01:00:00Z');
+    log.add(qso());
+    log.add(qso({ dialHz: 7074000, startTime: later - 60000, endTime: later }));
+    log.add(qso({ dxCall: 'G4ABC', dialHz: null }));
+    log.add(qso({ dxCall: 'WA9XYZ', dialHz: null, test: true }));
+    assert.deepEqual(log.worked('W9XYZ'), { bands: ['40 m', '20 m'], anyBandUnknown: false, last: later });
+    assert.deepEqual(log.worked('G4ABC')?.bands, []);
+    assert.equal(log.worked('G4ABC').anyBandUnknown, true);
+    assert.equal(log.worked('WA9XYZ'), null);
+    assert.ok(log.worked('WA9XYZ', { test: true }));
+    log.remove(log.saved.map((e) => e.id));
+    assert.equal(log.worked('W9XYZ'), null);
+});

@@ -1,6 +1,6 @@
 // Transmit panel: QSO state, Call CQ / Answer / Stop, the six standard messages, transmit
-// settings (frequency, even or odd slots, audio output, level), Halt TX and the
-// "Transmitting" banner.
+// settings (frequency, even or odd slots, audio output, level), and the banner in the header, which
+// has Halt TX.
 
 import { SOUND_CARD } from '../tx.js';
 import { STATE } from '../sequencer.js';
@@ -9,6 +9,7 @@ import { parseMessageParts } from '../../ft8_parts.js';
 import { utcTime } from '../band_activity.js';
 import { $, store } from './dom.js';
 
+const BANNER_AFTER_MS = 2000; // the header's banner stays this long after transmit is turned off
 const TX_FREQ_MIN_HZ = 200;
 const TX_FREQ_MAX_HZ = 2950;
 
@@ -62,6 +63,7 @@ export class TransmitPanel {
         Object.assign(this, { clock, transmitter, qso, radio, testMode, waterfall, onError, onAnswerChange, onDeselect });
         this.selectedDecode = null;
         this.answered = null; // the last decode answered
+        this.bannerUntil = 0; // performance.now() when the banner goes
         this.setUpSettings();
         this.setUpButtons();
         qso.addEventListener('change', () => this.render());
@@ -204,7 +206,8 @@ export class TransmitPanel {
         answer.textContent = label;
         answer.disabled = !!blocker;
         // One filled button at a time: Call CQ while there is nothing else to do, Answer for a newly
-        // selected message, then Enable transmit while a message is waiting to be sent. Never during a QSO, which Answer would stop.
+        // selected message, then Enable transmit while a message is waiting to be sent. Never
+        // during a QSO, which Answer would stop.
         const toAnswer = !hidden && !qsoWith && d !== this.answered;
         answer.classList.toggle('primary', toAnswer);
         $('call-cq').classList.toggle('primary', !toAnswer && !qso.next && !blocker);
@@ -230,11 +233,11 @@ export class TransmitPanel {
         list.hidden = !msgs;
         if (msgs) {
             const next = qso.next?.key;
-            const sending = transmitter.current?.key;
             const keys = seq.dxCall ? ['tx1', 'tx2', 'tx3', 'tx4', 'tx5', 'tx6'] : ['tx6'];
             list.replaceChildren(...keys.map((key) => {
                 const li = document.createElement('li');
-                li.className = [key === next ? 'next' : '', key === sending ? 'sending' : ''].join(' ').trim();
+                li.dataset.key = key;
+                li.classList.toggle('next', key === next);
                 li.innerHTML = `<span class="tx-key">${key.replace('tx', 'Tx')}</span><span></span>`;
                 li.lastChild.textContent = msgs[key];
                 li.title = 'Send this message next';
@@ -255,33 +258,41 @@ export class TransmitPanel {
             : `Transmit audio goes to the audio output chosen above. PTT: ${this.radio.pttDescription}. Transmitting needs an amateur radio licence.`;
     }
 
-    /** What changes with time: the "Transmitting" banner at the top of the page, and the line under
-        Enable transmit. Called about 10 times a second. */
+    /** What changes with time: the banner in the header, and the line under Enable transmit. Called
+        about 10 times a second. */
     renderTransmitting() {
+        const { qso } = this;
         const tx = this.transmitter.current;
         const now = this.clock.now();
-        const on = tx && now >= tx.slotStart;
-        $('tx-banner').hidden = !on;
-        // Red only when really on air.
+        const sending = !!tx && now >= tx.slotStart;
         const test = this.testMode();
-        document.body.classList.toggle('transmitting', !!on && !test);
-        if (on) {
-            $('tx-banner-label').textContent = test ? 'Test mode: sending' : 'Transmitting';
-            const left = Math.max(0, (tx.audioEnd - now) / 1000);
-            $('tx-banner-text').textContent = tx.sent;
-            $('tx-banner-freq').textContent = ` · ${tx.freqHz} Hz`;
-            $('tx-banner-left').textContent = `${left.toFixed(0).padStart(2, '\u2007')}\u00a0s\u00a0left`; // a digit-wide space, so Halt TX doesn't move
+        document.body.classList.toggle('transmitting', sending && !test); // red only when really on air
+        for (const li of $('tx-messages').children) li.classList.toggle('sending', sending && li.dataset.key === tx.key);
+
+        // The banner has the only Halt TX, so it is there all the time that transmit is on. It stays
+        // a little longer, so that a second press doesn't land on what is behind it.
+        if (sending || qso.enabled) this.bannerUntil = performance.now() + BANNER_AFTER_MS;
+        const banner = $('tx-banner');
+        banner.hidden = performance.now() >= this.bannerUntil;
+        if (!banner.hidden) {
+            banner.dataset.state = sending ? 'sending' : qso.enabled ? 'waiting' : 'off';
+            const next = qso.nextTxTime;
+            const [label, text] = sending ? [test ? 'Test mode: sending' : 'Transmitting', tx.sent]
+                : !qso.enabled ? ['Transmit off', '']
+                : [test ? 'Test mode: waiting' : 'Waiting to transmit', next == null ? '' : `Next TX at ${utcTime(next)} UTC`];
+            $('tx-banner-label').textContent = label;
+            $('tx-banner-text').textContent = text || '\u00a0'; // keeps the height of the line
+            $('tx-banner-freq').textContent = sending ? ` · ${tx.freqHz} Hz` : '';
+            // A digit-wide space, so that nothing moves.
+            $('tx-banner-left').textContent = sending
+                ? `${Math.max(0, (tx.audioEnd - now) / 1000).toFixed(0).padStart(2, '\u2007')}\u00a0s\u00a0left` : '';
         }
 
-        // The Halt TX beside Enable transmit is quiet while there is nothing to stop. It still works.
-        document.body.classList.toggle('tx-idle', !tx && !this.qso.enabled);
-        const blocker = this.qso.enabled ? null : this.qso.blocker();
-        const next = this.qso.nextTxTime;
+        // Why nothing is sent. Empty while transmit is on: see the banner.
+        const blocker = qso.enabled ? null : qso.blocker();
         const status = blocker ? `missing ${blocker}`
-            : on ? 'Sending now'
-            : !this.qso.enabled ? (this.qso.next ? 'Transmit is off' : 'Transmit is off: no message to send')
-            : next != null ? `Next transmission at ${utcTime(next)} UTC`
-            : 'Nothing to send';
+            : qso.enabled ? ''
+            : qso.next ? 'Transmit is off' : 'Transmit is off: no message to send';
         if (status === this.status) return; // so that the link isn't replaced while it is being pressed
         this.status = status;
         $('tx-status').replaceChildren(blocker ? blockerLink(blocker, 'transmit') : status);

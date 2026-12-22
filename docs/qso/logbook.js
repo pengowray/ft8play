@@ -9,7 +9,7 @@
 // Events (CustomEvent): 'change' (QSOs were added, edited or deleted, here or in another tab).
 
 import { toAdif } from './adif.js';
-import { adifBand } from './bands.js';
+import { adifBand, bandLabel } from './bands.js';
 
 const STORAGE_KEY = 'qso.log';
 const SAME_QSO_MS = 60000; // some programs log start times without seconds
@@ -25,6 +25,12 @@ const SAME_QSO_MS = 60000; // some programs log start times without seconds
 const withId = (e) => (e.id ? e : { ...e, id: `${e.startTime}-${e.dxCall}-${e.endTime}` });
 const byEndTime = (a, b) => a.endTime - b.endTime;
 const bandOf = (e) => adifBand(e.dialHz) ?? e.band ?? null;
+
+function groupByCall(entries) {
+    const byCall = new Map();
+    for (const e of entries) byCall.set(e.dxCall, [...(byCall.get(e.dxCall) ?? []), e]);
+    return byCall;
+}
 
 /** Same station, band (if both are known) and start time. */
 function isSameQso(a, b) {
@@ -101,6 +107,22 @@ export class LogBook extends EventTarget {
         return [...this.saved, ...this.testEntries].sort((a, b) => byEndTime(b, a));
     }
 
+    /**
+     * Earlier QSOs with a station, or null if there are none.
+     * @param {string} call the full callsign, as in the log
+     * @param {{test?: boolean}} options test: count test-mode QSOs too
+     * @returns {{bands: string[], anyBandUnknown: boolean, last: number}|null} bands: such as '40 m',
+     *   the latest first; last: end time of the latest QSO (ms)
+     */
+    worked(call, { test = false } = {}) {
+        this.byCall ??= groupByCall(this.entries);
+        const list = (this.byCall.get(call) ?? []).filter((e) => test || !e.test);
+        if (!list.length) return null;
+        const bands = new Set(list.map(bandOf));
+        const anyBandUnknown = bands.delete(null);
+        return { bands: [...bands].map(bandLabel), anyBandUnknown, last: list[0].endTime };
+    }
+
     /** Logs a QSO made now. If it can't be saved it is kept in the page, and saveError is set. */
     add(entry) {
         entry = { ...entry, id: crypto.randomUUID() };
@@ -170,6 +192,7 @@ export class LogBook extends EventTarget {
     }
 
     changed() {
+        this.byCall = null;
         this.dispatchEvent(new CustomEvent('change'));
     }
 }
