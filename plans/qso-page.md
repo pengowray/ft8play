@@ -13,7 +13,7 @@ Built so far:
 - Test doubles: `?fake-rtlsdr` (simulated stick), `?fake-radio` (simulated QMX or (tr)uSDX), and test signals with a simulated station (WA9XYZ) that completes QSOs.
 - Dial frequency: one setting (`docs/qso/dial.js`, list in `docs/qso/ui/dial_control.js`) used by the RTL-SDR, the radio and the log. The user's choice tunes the radio (CAT) and the RTL-SDR; while CAT is connected the radio's own frequency becomes the dial and the RTL-SDR follows it. With a sound card and no CAT it starts unset and is only recorded in the log.
 - Receive panel: one module per input in `docs/qso/ui/inputs/` (sound card, (tr)uSDX, RTL-SDR, test signals, audio file), all with the same shape, so a new input is one new module.
-- Node tests: `node --test "tools/qso-tests/*.test.mjs"` (slot clock, waveform, IQ to audio, resampler, sequencer, CAT, (tr)uSDX streaming, log and ADIF, dial).
+- Node tests: `node --test "tools/qso-tests/*.test.mjs"` (slot clock, receive pipeline, waveform, IQ to audio, resampler, sequencer, CAT, (tr)uSDX streaming, log and ADIF, dial).
 
 Known limits:
 - Untested with real hardware: sound card input and output, RTL-SDR, CAT and PTT. Nothing has been transmitted on air.

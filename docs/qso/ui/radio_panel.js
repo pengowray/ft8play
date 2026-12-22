@@ -3,7 +3,7 @@
 // follow each other (see dial.js for the rules).
 
 import { RadioControl } from '../radio/radio_control.js';
-import { $, store, formatMHz } from './dom.js';
+import { $, store } from './dom.js';
 
 const POLL_MS = 2000; // read the radio's frequency this often (not while transmitting)
 
@@ -62,9 +62,8 @@ export class RadioPanel {
         // The choices apply when connecting, so they can't be changed until Disconnect.
         this.method.disabled = $('radio-baud').disabled = connected || radio.connecting;
         $('radio-connect').disabled = radio.connecting || (!RadioControl.available && !radio.fake);
-        const f = radio.frequency;
         $('radio-summary').textContent = method === 'vox' ? 'none (VOX)'
-            : connected ? `${radio.label}${f ? ` · ${formatMHz(f)}` : ''}`
+            : connected ? radio.label
             : radio.connecting ? 'connecting…'
             : 'not connected';
         let help = '';

@@ -4,8 +4,6 @@
 
 import { TrusdxAudioSource } from '../../sources/trusdx_audio.js';
 import { RadioControl } from '../../radio/radio_control.js';
-import { bandName } from '../../bands.js';
-import { formatMHz } from '../dom.js';
 
 const TEXT = {
     help: 'Receives from a (tr)uSDX, sends transmit audio to it and controls the radio, all over one USB cable. Needs firmware 2.00u or later. When you press Start receiving, the browser asks which serial port to use.',
@@ -51,10 +49,7 @@ export class TrusdxInput {
     }
 
     status() {
-        const { radio } = this;
-        const hz = radio.frequency;
-        const band = bandName(hz);
-        return `Receiving from ${radio.label}${hz ? ` on ${formatMHz(hz)}${band ? ` (${band})` : ''}` : ''}`;
+        return 'Receiving'; // Radio control, just below, shows which radio is connected
     }
 
     startError(err) {

@@ -26,10 +26,11 @@ export class TransmitPanel {
      * @param {{clock: import('../slot_clock.js').SlotClock, transmitter: import('../tx.js').Transmitter,
      *          qso: import('../qso_controller.js').QsoController, radio: import('../radio/radio_control.js').RadioControl,
      *          testMode: () => boolean, waterfall: import('../waterfall.js').Waterfall,
-     *          onError: (message: string) => void}} options
+     *          onError: (message: string) => void, onAnswerChange: (label: string, blocker: string|null) => void}} options
+     *   onAnswerChange: what the Answer button says for the selected message, and why it is disabled
      */
-    constructor({ clock, transmitter, qso, radio, testMode, waterfall, onError }) {
-        Object.assign(this, { clock, transmitter, qso, radio, testMode, waterfall, onError });
+    constructor({ clock, transmitter, qso, radio, testMode, waterfall, onError, onAnswerChange }) {
+        Object.assign(this, { clock, transmitter, qso, radio, testMode, waterfall, onError, onAnswerChange });
         this.selectedDecode = null;
         this.setUpSettings();
         this.setUpButtons();
@@ -131,7 +132,9 @@ export class TransmitPanel {
     answerSelected() {
         const d = this.selectedDecode;
         if (!d) return;
-        if (!this.qso.answer(d)) this.onError(`Can't answer "${d.text}": the sender's full callsign isn't in the message.`);
+        const blocker = this.qso.blocker();
+        if (blocker) this.onError(blocker);
+        else if (!this.qso.answer(d)) this.onError(`Can't answer "${d.text}": the sender's full callsign isn't in the message.`);
     }
 
     render() {
@@ -157,6 +160,7 @@ export class TransmitPanel {
         answer.hidden = !d;
         answer.textContent = dx ? `Answer ${dx.replace(/[<>]/g, '')}` : 'Answer';
         answer.disabled = !!blocker;
+        this.onAnswerChange(answer.textContent, blocker);
         $('stop-qso').hidden = !seq || qso.state === STATE.IDLE || qso.state === STATE.DONE;
         $('stop-qso').textContent = qso.state === STATE.CQ ? 'Stop CQ' : 'Stop QSO';
         if (seq?.txEven != null) $('tx-parity').value = seq.txEven ? 'even' : 'odd';

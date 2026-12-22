@@ -37,11 +37,11 @@ export class ReceivePanel extends EventTarget {
         const running = (kind) => () => (this.kind === kind ? this.source : null);
         this.inputs = {
             soundcard: new SoundCardInput({
-                dial, cat,
+                cat,
                 restart: async () => { if (this.kind === 'soundcard') { await this.stop(); await this.start(); } },
             }),
             trusdx: new TrusdxInput({ radio, setState: (text) => this.setState(text) }),
-            rtlsdr: new RtlSdrInput({ dial, fake: fakeRtl, running: running('rtlsdr'), changed: () => this.render() }),
+            rtlsdr: new RtlSdrInput({ dial, fake: fakeRtl, running: running('rtlsdr') }),
             test: new TestSignalsInput(),
             file: new AudioFileInput({
                 clock, pipeline,
@@ -51,8 +51,6 @@ export class ReceivePanel extends EventTarget {
         };
 
         this.dialControl = new DialControl({ dial, cat });
-        // The status line shows the dial frequency.
-        dial.addEventListener('change', () => { if (this.kind === 'soundcard' || this.kind === 'trusdx') this.render(); });
         this.setUpSourceChoice();
         $('rx-toggle').addEventListener('click', async () => {
             if (this.input.opensFile) { this.input.open(); return; }

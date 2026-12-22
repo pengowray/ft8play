@@ -161,7 +161,7 @@ button.quiet:hover:not(:disabled) { color: var(--text); text-decoration: underli
 .ba-to-me td { background: var(--to-me-bg); font-weight: 600; }
 .ba-to-me td:first-child { box-shadow: inset 4px 0 0 var(--to-me-edge); }
 .ba-cq td { background: var(--cq-bg); }
-.ba-tag { margin-left: 8px; font: 600 11px system-ui, sans-serif; padding: 1px 6px; border-radius: 9px; background: var(--to-me-edge); color: #000; vertical-align: 1px; }
+.ba-tag { white-space: nowrap; margin-left: 8px; font: 600 11px system-ui, sans-serif; padding: 1px 6px; border-radius: 9px; background: var(--to-me-edge); color: #000; vertical-align: 1px; }
 .ba-none { color: var(--muted); text-align: left !important; }
 .ba-empty { color: var(--muted); }
 .band-activity tbody tr:not(.ba-slot):hover td { outline: 1px solid var(--line); }
@@ -178,11 +178,15 @@ button.quiet:hover:not(:disabled) { color: var(--text); text-decoration: underli
     .stage { display: none; }
     .slot-bar { width: 90px; }
     .waterfall canvas { height: 200px; }
+    /* Its own line, kept while it is empty, so the page doesn't move when the decoder has loaded. */
+    .wf-readout { flex-basis: 100%; margin: 0; min-height: 20px; }
     /* UTC is in each slot's header row, and DT matters less on a small screen. */
     .band-activity thead th:nth-child(1), .band-activity tbody td:nth-child(1),
     .band-activity thead th:nth-child(3), .band-activity tbody td:nth-child(3) { display: none; }
     .band-activity tbody td.ba-none { display: table-cell; }
     .band-activity th, .band-activity td { padding: 3px 5px; }
+    /* Units go under the heading, which leaves the message more room. */
+    .band-activity thead th { white-space: normal; vertical-align: bottom; }
     /* Five inputs don't fit one row: two rows, with the gaps between buttons as the lines. */
     .source { display: flex; flex-wrap: wrap; width: 100%; gap: 1px; background: var(--line); }
     .source label { flex: 1 1 30%; justify-content: center; padding: 8px 6px; white-space: nowrap; background: var(--panel); }
@@ -209,7 +213,18 @@ button.halt { font-weight: 700; }
 .transmitting .tx-banner button.halt { background: #fff; color: #b42318; border-color: #fff; }
 .columns { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 12px; align-items: start; }
 .columns > section { margin-bottom: 12px; }
-@media (max-width: 900px) { .columns { grid-template-columns: 1fr; } .columns .qso { order: -1; } }
+/* In one column the message list scrolls in its own box, or it would push the Transmit panel far
+   down the page; and Answer is under the selected message instead of in the Transmit panel. */
+.ba-answer { display: none; }
+@media (max-width: 900px) {
+    .columns { grid-template-columns: 1fr; }
+    .columns #answer { display: none; }
+    .ba-scroll { max-height: 45vh; overflow-y: auto; overflow-anchor: none; } /* band_activity.js keeps the position */
+    .ba-scroll thead th { position: sticky; top: 0; background: var(--panel); z-index: 1; }
+    .ba-answer { display: table-row; }
+    .band-activity tbody .ba-answer td { display: table-cell; text-align: left; white-space: normal; padding: 6px 5px 10px; }
+    .ba-answer .tx-blocker:not(:empty) { display: block; margin-top: 4px; }
+}
 .qso-state { font-weight: 600; margin: 0 0 8px; }
 .qso-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
 .tx-messages { list-style: none; margin: 0 0 10px; padding: 0; border: 1px solid var(--line); border-radius: 6px; }
@@ -225,7 +240,8 @@ button.halt { font-weight: 700; }
 .tx-settings input[type="number"] { width: 6em; }
 .tx-level { display: inline-flex; align-items: center; gap: 8px; }
 .tx-level output { min-width: 2.8em; text-align: right; font-variant-numeric: tabular-nums; }
-.tx-blocker { margin: 0; color: var(--error); font-size: 13px; }
+/* What to do before transmitting. Not an error, so not red. */
+.tx-blocker { margin: 0; font-size: 13px; }
 .tx-blocker:empty { display: none; }
 .band-activity tbody tr.ba-selected td { outline: 2px solid var(--accent); outline-offset: -2px; }
 .log-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-bottom: 6px; }

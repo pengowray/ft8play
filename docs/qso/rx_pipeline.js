@@ -10,6 +10,9 @@
 //   'decodes' { slot, start, label, receivedSeconds, decodes: [{ text, success, freqHz, dt, snr, bits }] }
 //             receivedSeconds: seconds of audio actually received for the slot (less if receiving
 //             started or stopped part-way through)
+//
+// If receiving stops and starts again within a slot, 'slot' is not sent again and 'row' continues
+// where it stopped, with silence for the gap. 'decodes' is sent once for each part received.
 //   'error'   { message }
 
 import { PackJT77 } from '../wsjtx/packjt77.js';
@@ -32,7 +35,8 @@ export class RxPipeline extends EventTarget {
         this.slotFed = 0;          // samples fed for that slot, including silence padding
         this.slotPadded = 0;       // silence added where no audio was received
         this.decodeRequested = false;
-        this.receivedSeconds = new Map(); // slot -> seconds of real audio received
+        this.lastSlot = null;      // last slot sent in a 'slot' event
+        this.lastRow = null;       // { slot, block } of the last 'row' event
         this.pendingLabels = new Map(); // slot -> label shown with its decodes
     }
 
@@ -94,6 +98,8 @@ export class RxPipeline extends EventTarget {
     flush() {
         if (this.slot != null && !this.decodeRequested && this.slotFed > 0) this.requestDecode();
         this.slot = null;
+        // Receiving may start again in the same slot, and is then fed from the slot's start.
+        this.worker?.postMessage({ type: 'reset' });
     }
 
     /**
@@ -121,6 +127,8 @@ export class RxPipeline extends EventTarget {
         this.slotFed = 0;
         this.slotPadded = 0;
         this.decodeRequested = false;
+        if (slot === this.lastSlot) return; // receiving again after a stop in this slot
+        this.lastSlot = slot;
         this.emit('slot', { slot, start: this.clock.slotStart(slot) });
     }
 
@@ -133,8 +141,8 @@ export class RxPipeline extends EventTarget {
 
     requestDecode() {
         this.decodeRequested = true;
-        this.receivedSeconds.set(this.slot, (this.slotFed - this.slotPadded) / this.sampleRate);
-        this.worker.postMessage({ type: 'decode', slot: this.slot });
+        const receivedSeconds = (this.slotFed - this.slotPadded) / this.sampleRate;
+        this.worker.postMessage({ type: 'decode', slot: this.slot, receivedSeconds });
     }
 
     onWorkerMessage(m) {
@@ -145,6 +153,10 @@ export class RxPipeline extends EventTarget {
                 this.resolveReady?.(this.geometry);
                 break;
             case 'row': {
+                // Receiving started again in this slot: skip the silence that was fed for the part
+                // of the slot whose rows were already sent.
+                if (m.slot === this.lastRow?.slot && m.block <= this.lastRow.block) break;
+                this.lastRow = { slot: m.slot, block: m.block };
                 // Time of the end of the block the row covers; recordings have no time.
                 const time = typeof m.slot === 'number'
                     ? this.clock.slotStart(m.slot) + (m.block + 1) * this.mode.symbolSeconds * 1000
@@ -167,9 +179,7 @@ export class RxPipeline extends EventTarget {
                 }).filter(d => d.success).sort((a, b) => a.freqHz - b.freqHz);
                 const label = this.pendingLabels.get(m.slot) ?? null;
                 this.pendingLabels.delete(m.slot);
-                const receivedSeconds = this.receivedSeconds.get(m.slot) ?? null;
-                this.receivedSeconds.delete(m.slot);
-                this.emit('decodes', { slot: m.slot, start: isFile ? null : this.clock.slotStart(m.slot), label, receivedSeconds, decodes });
+                this.emit('decodes', { slot: m.slot, start: isFile ? null : this.clock.slotStart(m.slot), label, receivedSeconds: m.receivedSeconds, decodes });
                 break;
             }
             case 'error':

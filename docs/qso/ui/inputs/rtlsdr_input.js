@@ -3,8 +3,7 @@
 
 import { RtlSdrSource } from '../../sources/rtlsdr.js';
 import { FakeRtlProvider } from '../../sources/fake_rtlsdr.js';
-import { bandName } from '../../bands.js';
-import { $, store, formatMHz } from '../dom.js';
+import { $, store } from '../dom.js';
 
 const HELP = 'Receives from an RTL-SDR USB stick connected to an antenna, in upper sideband on the chosen FT8 frequency. HF works on an RTL-SDR Blog V3 or V4 (other sticks need a direct-sampling modification). Works in Chrome and Edge on a computer, and in Chrome on Android. When you press Start receiving, the browser asks which USB device to use.';
 const GAINS = ['auto', 0, 10, 20, 30, 40, 49];
@@ -15,12 +14,10 @@ export class RtlSdrInput {
     levelWarning = ' · overloaded, choose a lower gain';
 
     /**
-     * @param {{dial: import('../../dial.js').Dial, fake: boolean, running: () => RtlSdrSource|null,
-     *          changed: () => void}} options
-     *   fake: use a simulated RTL-SDR; running: the source while this input is receiving;
-     *   changed: call after retuning, to update the status line
+     * @param {{dial: import('../../dial.js').Dial, fake: boolean, running: () => RtlSdrSource|null}} options
+     *   fake: use a simulated RTL-SDR; running: the source while this input is receiving
      */
-    constructor({ dial, fake, running, changed }) {
+    constructor({ dial, fake, running }) {
         this.dial = dial;
         this.fake = fake;
         this.realSignals = !fake;
@@ -41,10 +38,7 @@ export class RtlSdrInput {
             if (!hz) return;
             if (from === 'user') store.set('rtlDial', hz);
             const source = running();
-            if (source && source.dialHz !== hz) {
-                await source.setDial(hz);
-                changed();
-            }
+            if (source && source.dialHz !== hz) await source.setDial(hz);
         });
         gainSelect.replaceChildren(...GAINS.map((g) => new Option(g === 'auto' ? 'Automatic' : `${g} dB`, g)));
         gainSelect.value = store.get('rtlGain', 'auto');
@@ -75,8 +69,7 @@ export class RtlSdrInput {
     }
 
     status(source) {
-        const band = bandName(source.dialHz);
-        return `Receiving from ${this.fake ? 'simulated ' : ''}${source.deviceLabel} on ${formatMHz(source.dialHz)}${band ? ` (${band})` : ''}`;
+        return `Receiving from ${this.fake ? 'simulated ' : ''}${source.deviceLabel}`;
     }
 
     startError(err) {

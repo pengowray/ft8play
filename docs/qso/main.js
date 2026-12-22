@@ -33,11 +33,19 @@ const dial = new Dial();
 const receive = new ReceivePanel({ clock, pipeline, dial, radio, fakeRtl: params.has('fake-rtlsdr') });
 const onError = (message) => receive.showError(message);
 const testMode = () => receive.testMode;
-const transmit = new TransmitPanel({ clock, transmitter, qso, radio, testMode, waterfall, onError });
+const transmit = new TransmitPanel({
+    clock, transmitter, qso, radio, testMode, waterfall, onError,
+    onAnswerChange: (label, blocker) => bandActivity.setAnswer(label, blocker),
+});
 const bandActivity = new BandActivity(document.querySelector('.band-activity'), {
     onHover: (d) => waterfall.showSignal(d ? d.freqHz : null),
     onSelect: (d) => transmit.select(d),
     onPick: (d) => { transmit.select(d); transmit.answerSelected(); },
+    onAnswer: () => {
+        transmit.answerSelected();
+        // The next step is to tick Enable transmit, in the panel below the list.
+        if (qso.next && !qso.enabled) document.querySelector('.qso').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    },
 });
 new RadioPanel({ radio, dial, onError });
 radio.addEventListener('change', () => receive.renderDialChoice());

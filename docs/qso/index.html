@@ -122,20 +122,22 @@
     <div class="columns">
     <section class="band-activity" aria-labelledby="ba-heading">
         <h2 id="ba-heading">Band activity</h2>
-        <p class="caption">dB: signal-to-noise ratio (approximate). DT: time offset of the signal in seconds, positive means late. Freq: audio frequency of the signal's lowest tone, in Hz.</p>
+        <div class="ba-scroll">
         <table>
             <thead>
                 <tr>
                     <th scope="col">UTC</th>
-                    <th scope="col" title="Signal-to-noise ratio in a 2500 Hz bandwidth (approximate)">dB</th>
-                    <th scope="col" title="Time offset of the signal from its expected start, in seconds. Positive means late.">DT</th>
-                    <th scope="col" title="Audio frequency of the signal's lowest tone, in Hz">Freq</th>
+                    <th scope="col" title="Signal-to-noise ratio in a 2500 Hz bandwidth (approximate)">SNR (dB)</th>
+                    <th scope="col" title="Time offset of the signal from its expected start, in seconds. Positive means late.">DT (s)</th>
+                    <th scope="col" title="Audio frequency of the signal's lowest tone, in Hz">Freq (Hz)</th>
                     <th scope="col" class="ba-msg">Message</th>
                 </tr>
             </thead>
         </table>
+        </div>
+        <template><tr class="ba-answer"><td colspan="5"><button type="button" class="primary"></button> <span class="tx-blocker"></span></td></tr></template>
         <p class="ba-empty">No messages decoded yet. Messages appear at the end of each 15 s slot.</p>
-        <p class="help">Click or tap a message to select the station that sent it, then press Answer; or double-click it to answer that station straight away.</p>
+        <p class="help">To answer a station, select its message and press Answer, or double-click the message.</p>
     </section>
 
     <section class="qso" aria-labelledby="qso-heading">

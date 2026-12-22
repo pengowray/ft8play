@@ -12,16 +12,27 @@ export function utcTime(ms) {
 export class BandActivity {
     /**
      * @param {HTMLElement} root element containing a <tbody>-less <table> and an .ba-empty element
-     * @param {{onHover?: (decode: object|null) => void}} options
+     * @param {{onHover?: (decode: object|null) => void, onSelect?: (decode: object) => void,
+     *          onPick?: (decode: object) => void, onAnswer?: () => void}} options
      */
-    constructor(root, { onHover = () => {}, onSelect = () => {}, onPick = () => {} } = {}) {
+    constructor(root, { onHover = () => {}, onSelect = () => {}, onPick = () => {}, onAnswer = () => {} } = {}) {
         this.root = root;
         this.table = root.querySelector('table');
         this.empty = root.querySelector('.ba-empty');
         this.onHover = onHover;
         this.onSelect = onSelect; // click: select a decode
         this.onPick = onPick;     // double-click or Enter: answer it
-        this.selectedRow = null;
+        this.selected = null;     // the selected decode
+        this.justSelected = false; // selected since the last slot was added
+        this.scroller = root.querySelector('.ba-scroll');
+        // Row under the selected message with an Answer button. Shown when the Transmit panel, which
+        // has its own Answer button, is not beside the list (see qso.css).
+        this.answerRow = root.querySelector('template').content.firstElementChild.cloneNode(true);
+        this.answerRow.querySelector('button').addEventListener('click', () => {
+            this.scroller.scrollTop = 0; // back to the newest messages
+            this.justSelected = false;
+            onAnswer();
+        });
         this.myCall = '';
         this.slots = []; // newest first: { key, title, decodes, tbody }
     }
@@ -35,6 +46,13 @@ export class BandActivity {
      * @param {{slot: any, start: number|null, label: string|null, decodes: Array}} result
      */
     addSlot({ slot, start, label, receivedSeconds, decodes }) {
+        // A slot is decoded in parts if receiving stopped and started again during it: show it once.
+        const same = this.slots.find((s) => s.key === slot);
+        if (same) {
+            decodes = [...same.decodes, ...decodes.filter((d) => !same.decodes.some((o) => o.text === d.text))]
+                .sort((a, b) => a.freqHz - b.freqHz);
+            receivedSeconds += same.receivedSeconds;
+        }
         const time = start != null ? utcTime(start) : null;
         const count = `${decodes.length} message${decodes.length === 1 ? '' : 's'}`;
         let title = start != null ? `${time} UTC · ${count}` : `${label} · ${count}`;
@@ -42,10 +60,21 @@ export class BandActivity {
         if (start != null && receivedSeconds != null && receivedSeconds < 13) {
             title += ` · only ${receivedSeconds.toFixed(0)} s of this slot received`;
         }
-        const s = { key: slot, time, title, decodes, tbody: document.createElement('tbody') };
+        if (same) {
+            Object.assign(same, { title, decodes, receivedSeconds });
+            this.renderSlot(same);
+            return;
+        }
+        const s = { key: slot, time, title, decodes, receivedSeconds, tbody: document.createElement('tbody') };
         this.slots.unshift(s);
         this.renderSlot(s);
+        // Where the list scrolls in its own box (see qso.css), keep the messages in place if the
+        // user has scrolled down or just selected one, so that Answer doesn't move as it is pressed.
+        const { scroller } = this;
+        const hold = scroller.scrollTop > 0 || this.justSelected;
+        this.justSelected = false;
         this.table.querySelector('thead').after(s.tbody);
+        if (hold) scroller.scrollTop += s.tbody.offsetHeight;
         while (this.slots.length > MAX_SLOTS) this.slots.pop().tbody.remove();
         this.empty.hidden = true;
     }
@@ -104,6 +133,10 @@ export class BandActivity {
             tr.addEventListener('dblclick', () => this.onPick(d));
             tr.addEventListener('keydown', (e) => { if (e.key === 'Enter') this.onPick(d); });
             rows.push(tr);
+            if (d === this.selected) {
+                tr.classList.add('ba-selected');
+                rows.push(this.answerRow);
+            }
         }
         if (s.decodes.length === 0) {
             const tr = document.createElement('tr');
@@ -118,10 +151,20 @@ export class BandActivity {
     }
 
     select(tr, d) {
-        this.selectedRow?.classList.remove('ba-selected');
-        this.selectedRow = tr;
+        this.table.querySelector('.ba-selected')?.classList.remove('ba-selected');
+        this.selected = d;
+        this.justSelected = true;
         tr.classList.add('ba-selected');
+        tr.after(this.answerRow);
         this.onSelect(d);
+    }
+
+    /** What the Answer button under the selected message says, and why it is disabled, if it is. */
+    setAnswer(label, blocker) {
+        const button = this.answerRow.querySelector('button');
+        button.textContent = label;
+        button.disabled = !!blocker;
+        this.answerRow.querySelector('.tx-blocker').textContent = blocker ?? '';
     }
 
     clear() {

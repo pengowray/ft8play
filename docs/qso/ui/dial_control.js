@@ -1,5 +1,7 @@
 // The Dial frequency list in the receive panel, and a note after it when choosing a
-// frequency does something other than tune the chosen input or radio. Shown for the sound card and RTL-SDR inputs, and whenever CAT is connected.
+// frequency does something other than tune the chosen input or radio. Shown for the inputs that
+// use a radio or an RTL-SDR, and whenever CAT is connected. It is the only place that shows the
+// frequency while receiving.
 
 import { $, dialOptions } from './dom.js';
 

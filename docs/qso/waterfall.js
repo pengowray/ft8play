@@ -138,7 +138,10 @@ export class Waterfall {
 
     /** Labels a slot's decoded messages on their signals. */
     addDecodes(key, decodes) {
-        this.labels.set(key, decodes.map(d => ({ freqHz: d.freqHz, dt: d.dt, text: d.text })));
+        // A slot is decoded in parts if receiving stopped and started again during it.
+        const labels = this.labels.get(key) ?? [];
+        const more = decodes.filter(d => !labels.some(l => l.text === d.text));
+        this.labels.set(key, [...labels, ...more.map(d => ({ freqHz: d.freqHz, dt: d.dt, text: d.text }))]);
         const keep = new Set(this.marks.map(m => m.key));
         for (const k of this.labels.keys()) if (!keep.has(k)) this.labels.delete(k);
         this.queueRender();

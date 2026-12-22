@@ -3,8 +3,7 @@
 // show(), start(), status(), startError(), levelWarning.
 
 import { SoundCardSource, listInputDevices } from '../../sources/sound_card.js';
-import { bandName } from '../../bands.js';
-import { $, store, formatMHz } from '../dom.js';
+import { $, store } from '../dom.js';
 
 const HELP = 'Receives audio from a sound card input, such as a radio\'s USB audio. Set the radio to upper sideband (USB) on an FT8 frequency. The browser will ask for microphone permission.';
 // With CAT the page sets the radio's mode itself (see radio_control.js connect).
@@ -16,12 +15,11 @@ export class SoundCardInput {
     levelWarning = ' · clipping, lower the recording level';
 
     /**
-     * @param {{dial: import('../../dial.js').Dial, cat: () => boolean, restart: () => Promise<void>}} options
+     * @param {{cat: () => boolean, restart: () => Promise<void>}} options
      *   cat: true while radio control reads the radio's frequency;
      *   restart: stops and starts receiving again (after the device changes)
      */
-    constructor({ dial, cat, restart }) {
-        this.dial = dial;
+    constructor({ cat, restart }) {
         this.cat = cat;
         this.field = $('input-device-field');
         this.deviceSelect = $('input-device');
@@ -55,9 +53,7 @@ export class SoundCardInput {
     }
 
     status(source) {
-        const hz = this.dial.hz;
-        const band = bandName(hz);
-        return `Receiving from ${source.deviceLabel || 'sound card'}${hz ? ` on ${formatMHz(hz)}${band ? ` (${band})` : ''}` : ''}`;
+        return `Receiving from ${source.deviceLabel || 'sound card'}`;
     }
 
     startError(err) {
