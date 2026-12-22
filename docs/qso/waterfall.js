@@ -12,6 +12,7 @@
 const HISTORY_ROWS = 20 * 93;  // about 20 FT8 slots (5 minutes)
 const MIN_SPAN_HZ = 50;        // narrowest frequency view
 const MIN_ROWS = 24;           // most zoomed-in time view, in rows
+const SLOT_ROWS = 93;          // rows in a slot (15 s / 0.16 s = 93.75)
 const DEFAULT_ROWS = 4 * 93;   // rows shown before any time zoom: about four slots
 
 // Sequential palette, dark (noise floor) to bright (strong signal).
@@ -38,8 +39,37 @@ const PALETTE = (() => {
 const FLOOR_DB = -3;  // this far below the row's median maps to the darkest colour
 const RANGE_DB = 33;  // the brightest colour is this far above that
 
+const LABEL_HEIGHT = 14; // px
+
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
 const pad2 = (n) => String(n).padStart(2, '0');
+
+/**
+ * Where to draw a slot's message labels: at the latest end of each signal's trace, inside the slot.
+ * A label that would overlap another one goes lower. Labels that don't fit in the slot are left out.
+ * @param {Array<{text: string, x0: number, x1: number, y: number, textWidth: number}>} signals
+ *   x0 to x1: the signal's left and right edge; y: the latest end of its trace
+ * @param {{width: number, top: number, bottom: number, taken?: Array<object>}} area canvas width,
+ *   the slot's top and bottom edges, and boxes already in use ({ x0, x1, y0, y1 })
+ * @returns {Array<{text: string, x0: number, x1: number, y0: number, y1: number}>}
+ */
+export function placeLabels(signals, { width, top, bottom, taken = [] }) {
+    const boxes = [...taken];
+    const labels = [];
+    for (const s of [...signals].sort((a, b) => a.x0 - b.x0)) {
+        if (s.x1 < 0 || s.x0 > width) continue;
+        const w = s.textWidth + 5;
+        const x0 = clamp(s.x0 - 1, 0, Math.max(0, width - w)); // not cut off at the right edge
+        const x1 = x0 + w;
+        let y0 = Math.max(s.y, top + 1);
+        for (let hit; (hit = boxes.find(b => b.x0 < x1 && b.x1 > x0 && b.y0 < y0 + LABEL_HEIGHT && b.y1 > y0));) y0 = hit.y1;
+        if (y0 + LABEL_HEIGHT > bottom) continue;
+        const label = { text: s.text, x0, x1, y0, y1: y0 + LABEL_HEIGHT };
+        boxes.push(label);
+        labels.push(label);
+    }
+    return labels;
+}
 
 export class Waterfall {
     /**
@@ -338,24 +368,30 @@ export class Waterfall {
             }
         }
 
-        // Decoded messages, labelled at the top (latest) end of each signal's trace. Labels that
-        // would overlap the one to their left are moved down a line.
+        const txLabel = this.txLabelBox(w);
+
+        // Decoded messages.
         for (const m of this.marks) {
             const decodes = this.labels.get(m.key);
             if (!decodes) continue;
-            const placed = []; // { x0, x1, y }
-            for (const d of [...decodes].sort((a, b) => a.freqHz - b.freqHz)) {
-                const startRow = m.row + Math.round((0.5 + d.dt) / 0.16);
-                let y = this.rowToY(startRow + 79);
-                const x = this.hzToX(d.freqHz);
-                const tw = ctx.measureText(d.text).width;
-                while (placed.some(p => p.x1 > x - 1 && p.x0 < x + tw + 4 && Math.abs(p.y - y) < 14)) y += 14;
-                placed.push({ x0: x - 1, x1: x + tw + 4, y });
-                if (y < 14 || y > h || x < -200 || x > w) continue;
+            const bottom = Math.round(this.rowToY(m.row) + 1 / this.rowsPerPx); // the slot's line
+            const top = this.rowToY(m.row + SLOT_ROWS - 1);
+            if (bottom < 0 || top > h) continue;
+            const signals = decodes.map(d => ({
+                text: d.text,
+                x0: this.hzToX(d.freqHz),
+                x1: this.hzToX(d.freqHz + 50),
+                y: this.rowToY(m.row + Math.round((0.5 + d.dt) / 0.16) + 79),
+                textWidth: ctx.measureText(d.text).width,
+            }));
+            const taken = [{ x0: 0, x1: 8 + ctx.measureText(m.label ?? '').width, y0: bottom - 15, y1: bottom }];
+            if (txLabel) taken.push(txLabel);
+            for (const l of placeLabels(signals, { width: w, top, bottom, taken })) {
+                if (l.y0 < 0) continue; // the end of the slot is above the view
                 ctx.fillStyle = 'rgba(0,0,0,0.6)';
-                ctx.fillRect(x - 1, y - 14, tw + 5, 14);
+                ctx.fillRect(l.x0, l.y0, l.x1 - l.x0, LABEL_HEIGHT);
                 ctx.fillStyle = '#ffffff';
-                ctx.fillText(d.text, x + 1, y - 1);
+                ctx.fillText(l.text, l.x0 + 2, l.y1 - 1);
             }
         }
 
@@ -368,21 +404,15 @@ export class Waterfall {
         }
 
         // My transmit frequency: a white bar along the top edge, 50 Hz wide (8 tones), with a label
-        // beside it (on its left near the right edge).
-        if (this.txHz != null) {
+        // beside it.
+        if (txLabel) {
             const x0 = this.hzToX(this.txHz), x1 = this.hzToX(this.txHz + 50);
             ctx.fillStyle = '#ffffff'; // not red, which means on air
-            const width = Math.max(3, x1 - x0);
-            ctx.fillRect(x0, 0, width, 5);
-            const text = `TX ${this.txHz} Hz`;
-            const tw = ctx.measureText(text).width + 6;
-            const left = x0 + width + 2 + tw > w ? x0 - 2 - tw : x0 + width + 2;
-            if (x0 + width > 0 && x0 < w) {
-                ctx.fillStyle = 'rgba(0,0,0,0.75)';
-                ctx.fillRect(left, 0, tw, 15);
-                ctx.fillStyle = '#ffffff';
-                ctx.fillText(text, left + 3, 14);
-            }
+            ctx.fillRect(x0, 0, Math.max(3, x1 - x0), 5);
+            ctx.fillStyle = 'rgba(0,0,0,0.75)';
+            ctx.fillRect(txLabel.x0, txLabel.y0, txLabel.x1 - txLabel.x0, txLabel.y1 - txLabel.y0);
+            ctx.fillStyle = '#ffffff';
+            ctx.fillText(txLabel.text, txLabel.x0 + 3, txLabel.y1 - 1);
         }
 
         // Pointer line.
@@ -398,6 +428,19 @@ export class Waterfall {
         this.drawAxis(w);
         this.updateReadout();
         this.root.querySelector('[data-wf="live"]')?.toggleAttribute('hidden', this.live);
+    }
+
+    /** The box of the transmit frequency's label: to the right of its mark, or to the left near the
+        right edge. Null if the mark is not in view. */
+    txLabelBox(width) {
+        if (this.txHz == null) return null;
+        const x0 = this.hzToX(this.txHz);
+        const x1 = Math.max(x0 + 3, this.hzToX(this.txHz + 50));
+        if (x1 <= 0 || x0 >= width) return null;
+        const text = `TX ${this.txHz} Hz`;
+        const w = this.ctx.measureText(text).width + 6;
+        const left = x1 + 2 + w > width ? x0 - 2 - w : x1 + 2;
+        return { text, x0: left, x1: left + w, y0: 0, y1: 15 };
     }
 
     drawAxis(width) {
