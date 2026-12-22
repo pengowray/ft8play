@@ -88,3 +88,61 @@ test('nextTxTime: the start of the next slot of the right parity, only while tra
     qso.halt();
     assert.equal(qso.nextTxTime, null);
 });
+
+test('transmit turns off when a QSO is complete, and again after the sign-off is repeated', async () => {
+    let now = EVEN_SLOT_MS + 5000;
+    const clock = new SlotClock({ now: () => now });
+    const transmitter = new Transmitter({ clock });
+    transmitter.output = null;
+    const qso = new QsoController({ clock, transmitter });
+    qso.setStation('K1ABC', 'FN42');
+    const decode = (text) => ({ text, bits: transmitter.prepare(text).c77, snr: 0 });
+    const hear = (text) => { qso.onDecodes({ slot: clock.slotIndex(now), decodes: [decode(text)] }); };
+    const send = () => { // the booked message, to its end
+        qso.tick();
+        assert.ok(transmitter.current, 'booked');
+        const { text } = transmitter.current;
+        now = transmitter.current.audioEnd + 200;
+        transmitter.finish(transmitter.current);
+        return text;
+    };
+    qso.callCq({ even: false });
+    qso.setEnabled(true);
+    now = EVEN_SLOT_MS + 14800;
+    assert.equal(send(), 'CQ K1ABC FN42');
+    now = EVEN_SLOT_MS + 44800;
+    hear('K1ABC WA9XYZ EN52');
+    assert.equal(send(), 'WA9XYZ K1ABC +00');
+    now = EVEN_SLOT_MS + 74800;
+    hear('K1ABC WA9XYZ R-05');
+    assert.equal(qso.enabled, true);
+    assert.equal(send(), 'WA9XYZ K1ABC RR73');
+    assert.equal(qso.enabled, false, 'off after RR73');
+    now = EVEN_SLOT_MS + 104800;
+    hear('K1ABC WA9XYZ R-05'); // they missed it
+    qso.tick();
+    assert.equal(transmitter.current, null, 'not sent by itself');
+    assert.equal(qso.next.text, 'WA9XYZ K1ABC RR73');
+    qso.setEnabled(true);
+    assert.equal(send(), 'WA9XYZ K1ABC RR73');
+    assert.equal(qso.enabled, false);
+    qso.setEnabled(true); // enabled before choosing the next station: stays on
+    now = EVEN_SLOT_MS + 134800;
+    hear('CQ W9XYZ EN37');
+    assert.equal(qso.enabled, true);
+    qso.halt();
+});
+
+test('transmit turns off when calling gets no reply', () => {
+    const clock = new SlotClock({ now: () => EVEN_SLOT_MS + 300 });
+    const transmitter = new Transmitter({ clock });
+    transmitter.output = null;
+    const qso = new QsoController({ clock, transmitter });
+    qso.setStation('K1ABC', 'FN42');
+    qso.callCq({ even: true });
+    qso.seq.maxRepeats = 1;
+    qso.setEnabled(true);
+    transmitter.finish(transmitter.current);
+    assert.equal(qso.seq.gaveUp, true);
+    assert.equal(qso.enabled, false);
+});

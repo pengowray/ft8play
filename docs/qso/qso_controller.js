@@ -5,6 +5,7 @@
 //   - nothing is transmitted unless enabled() is true (the page asks the user every session)
 //   - nothing starts by itself: a QSO starts only when the user calls CQ or answers a decode
 //   - halt() stops the current transmission at once and turns transmitting off
+//   - transmitting is turned off when a QSO is complete, or when a call gets no reply
 //
 // Events (CustomEvent): 'change' (state, next message or transmitting changed),
 // 'logged' (detail: a completed QSO).
@@ -129,14 +130,25 @@ export class QsoController extends EventTarget {
     onDecodes(result) {
         if (!this.seq || typeof result.slot !== 'number') return;
         const decodes = result.decodes.map(d => ({ ...d, slot: result.slot }));
+        const before = this.state;
         // Ignore my own transmissions heard back.
         if (this.seq.onDecodes(decodes.filter(d => !d.text.split(' ').slice(1, 2).includes(this.myCall)))) {
             this.override = null;
         }
         this.log.push(...this.takeCompleted());
+        this.turnOffIfFinished(before);
         this.rebookIfChanged();
         this.changed();
         this.maybeBook();
+    }
+
+    /**
+     * Turns transmitting off when the QSO has just been completed, or the sequencer has just given
+     * up. If the other station then repeats its last message, the sign-off is ready to send again,
+     * but the user has to enable transmit.
+     */
+    turnOffIfFinished(stateBefore) {
+        if (this.state !== stateBefore && (this.state === STATE.DONE || this.state === STATE.IDLE)) this.enabled = false;
     }
 
     /** If a booked transmission hasn't started and the next message changed, replace it. */
@@ -190,9 +202,11 @@ export class QsoController extends EventTarget {
             return;
         }
         if (!tx.halted && this.seq) {
+            const before = this.state;
             this.seq.afterTransmit(tx.key);
             this.override = null;
             this.log.push(...this.takeCompleted());
+            this.turnOffIfFinished(before);
         }
         this.changed();
     }
