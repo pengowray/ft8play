@@ -51,17 +51,23 @@ export class ClockDisplay {
         manual.addEventListener('change', apply);
         $('clock-reset').addEventListener('click', () => clock.useAutomatic());
 
-        // Popovers open in the middle of the screen; place this one under the clock status.
         popover.addEventListener('beforetoggle', (e) => {
             if (e.newState !== 'open') return;
-            const r = $('clock-offset').getBoundingClientRect();
-            const width = document.documentElement.clientWidth; // without the scrollbar
-            popover.style.top = `${r.bottom + 4}px`;
-            popover.style.left = `${Math.max(16, Math.min(r.left, width - Math.min(360, width - 32) - 16))}px`;
+            this.placePopover();
             manual.value = (mode() === 'manual' ? clock.offsetMs / 1000 : Number(manual.value)).toFixed(2);
             this.renderCorrection();
         });
         this.renderCorrection();
+    }
+
+    /** Popovers open in the middle of the screen. Place this one under the header, in line with the
+        clock button, so that it never covers Halt TX in the header's banner. */
+    placePopover() {
+        const { style } = $('clock-popover');
+        const width = document.documentElement.clientWidth; // without the scrollbar
+        const left = $('clock-offset').getBoundingClientRect().left;
+        style.top = `${document.querySelector('.top').getBoundingClientRect().bottom + 4}px`;
+        style.left = `${Math.max(16, Math.min(left, width - Math.min(360, width - 32) - 16))}px`;
     }
 
     renderCorrection() {
@@ -84,6 +90,9 @@ export class ClockDisplay {
         const text = offset === 0 ? TEXT.none : TEXT.correction(offset);
         const button = $('clock-offset');
         if (button.textContent !== text) button.textContent = text;
-        if ($('clock-popover').matches(':popover-open')) this.renderCorrection();
+        if ($('clock-popover').matches(':popover-open')) {
+            this.placePopover(); // the banner may have appeared or gone
+            this.renderCorrection();
+        }
     }
 }
