@@ -1,3 +1,9 @@
+/* What the colours mean:
+     yellow (--to-me)  a message to my call
+     green (--cq)      a station calling CQ; (--on) receiving, or transmit enabled
+     blue (--accent)   the main action, the selected message, the next message to send
+     purple (--test)   test mode: nothing is really transmitted
+     red (#b42318)     on air; (--error) an error. The waterfall's TX mark is red too. */
 :root {
     /* Native controls (radios, checkboxes, sliders) follow the page theme. */
     color-scheme: light;
@@ -11,10 +17,15 @@
     --to-me-bg: #fff1c2;
     --to-me-edge: #c98a00;
     --cq-bg: #eaf4ea;
+    --cq-text: #256b38;
+    --on: #2ea043;
+    --test-bg: #efe9fb;
+    --test-edge: #7a4fd0;
+    --test-edge-text: #ffffff;
     --slot-bg: #eef1f5;
     --bar-bg: #dfe4ea;
     --bar-fill: #1f6feb;
-    --bar-decode: #c98a00;
+    --bar-decode: #5b6470;
     --focus: #1f6feb;
     --error: #c21f2b;
 }
@@ -31,10 +42,15 @@
         --to-me-bg: #4a3a0a;
         --to-me-edge: #f0b429;
         --cq-bg: #16301c;
+        --cq-text: #7fd495;
+        --on: #2ea043;
+        --test-bg: #2b2145;
+        --test-edge: #b595ff;
+        --test-edge-text: #000000;
         --slot-bg: #1d232b;
         --bar-bg: #2a313a;
         --bar-fill: #4c8dff;
-        --bar-decode: #f0b429;
+        --bar-decode: #e6e9ee;
         --focus: #8ab4ff;
         --error: #ff7b72;
     }
@@ -141,6 +157,8 @@ button.quiet:hover:not(:disabled) { color: var(--text); text-decoration: underli
 .wf-help { border: 0; padding: 0; margin: 8px 0 0; }
 .wf-help summary { cursor: pointer; color: var(--muted); font-size: 13px; min-height: 24px; }
 .wf-frame { position: relative; }
+/* The canvas is dark in both themes, so this text is light in both. */
+.wf-empty { position: absolute; inset: 0; display: grid; place-content: center; margin: 0; padding: 20px; text-align: center; color: #c3cad6; pointer-events: none; }
 .waterfall canvas { display: block; width: 100%; height: 300px; border-radius: 4px; background: #080a1e; cursor: crosshair; touch-action: none; }
 .wf-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 2px; }
 .wf-controls button { min-width: 40px; padding: 4px 10px; min-height: 34px; }
@@ -163,6 +181,8 @@ button.quiet:hover:not(:disabled) { color: var(--text); text-decoration: underli
 .ba-to-me td:first-child { box-shadow: inset 4px 0 0 var(--to-me-edge); }
 .ba-cq td { background: var(--cq-bg); }
 .ba-tag { white-space: nowrap; margin-left: 8px; font: 600 11px system-ui, sans-serif; padding: 1px 6px; border-radius: 9px; background: var(--to-me-edge); color: #000; vertical-align: 1px; }
+/* Quieter than "To you": there are many of these. */
+.ba-cq .ba-tag { background: none; color: var(--cq-text); padding: 1px 0; }
 .ba-empty { color: var(--muted); }
 .band-activity tbody tr:not(.ba-slot, .ba-answer):hover { outline: 1px solid var(--line); outline-offset: -1px; }
 
@@ -212,7 +232,7 @@ button.quiet:hover:not(:disabled) { color: var(--text); text-decoration: underli
 /* Transmit */
 .tx-banner {
     flex-basis: 100%; display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
-    background: var(--to-me-bg); border: 2px solid var(--to-me-edge); padding: 6px 10px; border-radius: 6px; font-size: 16px;
+    background: var(--test-bg); border: 2px solid var(--test-edge); padding: 6px 10px; border-radius: 6px; font-size: 16px;
 }
 /* Red only on air. In test mode (above) nothing is transmitted. */
 .transmitting .tx-banner { background: #b42318; border-color: #b42318; color: #fff; }
@@ -244,27 +264,27 @@ button.halt { font-weight: 700; }
 }
 .qso-state { font-weight: 600; margin: 0 0 8px; }
 /* Enable transmit fills the row, so its two labels don't move Halt TX. It is filled (primary) while
-   a message is waiting for it, and outlined in the accent colour while transmit is enabled. */
+   a message is waiting for it, and outlined in green while transmit is enabled. */
 .tx-main { display: flex; gap: 8px; margin-bottom: 8px; }
 .tx-enable { flex: 1; min-height: 48px; font-weight: 600; font-size: 15px; }
-.tx-enable[aria-pressed="true"] { border: 2px solid var(--accent); background: var(--slot-bg); }
+.tx-enable[aria-pressed="true"] { border: 2px solid var(--on); background: var(--slot-bg); }
 .tx-enable[aria-pressed="true"]::before { content: "● "; color: #2ea043; }
 .qso-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
 .tx-messages { list-style: none; margin: 0 0 10px; padding: 0; border: 1px solid var(--line); border-radius: 6px; }
 .tx-messages li { display: flex; gap: 8px; align-items: center; padding: 6px 8px; cursor: pointer; font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
 .tx-messages li + li { border-top: 1px solid var(--line); }
 .tx-messages li .tx-key { color: var(--muted); font: 600 12px system-ui, sans-serif; width: 2.4em; }
-.tx-messages li.next { background: var(--to-me-bg); }
+.tx-messages li.next { background: var(--slot-bg); }
 .tx-messages li.next .tx-key { color: inherit; }
-.tx-messages li.next::after { content: "Next"; margin-left: auto; font: 600 11px system-ui, sans-serif; padding: 1px 6px; border-radius: 9px; background: var(--to-me-edge); color: #000; }
-.tx-messages li.sending::after { content: "Sending"; }
+.tx-messages li.next::after { content: "Next"; margin-left: auto; font: 600 11px system-ui, sans-serif; padding: 1px 6px; border-radius: 9px; background: var(--accent); color: var(--accent-text); }
+.tx-messages li.sending::after { content: "Sending"; background: var(--test-edge); color: var(--test-edge-text); }
 .transmitting .tx-messages li.sending::after { background: #b42318; color: #fff; }
 .tx-settings { display: grid; gap: 8px; }
 .tx-settings label { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 14px; }
 .tx-settings input[type="number"] { width: 6em; }
 .tx-level { display: inline-flex; align-items: center; gap: 8px; }
 .tx-level output { min-width: 2.8em; text-align: right; font-variant-numeric: tabular-nums; }
-.tx-test-note { margin: 0 0 10px; padding: 6px 8px; border-radius: 6px; background: var(--to-me-bg); font-size: 14px; }
+.tx-test-note { margin: 0 0 10px; padding: 6px 8px; border-radius: 6px; background: var(--test-bg); font-size: 14px; }
 /* Under Enable transmit: sending now, when the next transmission is, or what is missing (a link).
    The same height for each, so that the buttons below don't move. */
 .tx-status { display: flex; align-items: center; min-height: 28px; margin: 0 0 8px; font-size: 14px; font-variant-numeric: tabular-nums; }

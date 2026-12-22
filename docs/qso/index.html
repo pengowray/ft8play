@@ -22,7 +22,7 @@
             </div>
             <span id="slot-label" class="slot-label" title="Even slots start at :00 and :30 past the minute, odd slots at :15 and :45."></span>
         </div>
-        <button type="button" id="clock-offset" class="clock-offset" popovertarget="clock-popover" title="Set the clock correction to automatic (from decoded messages) or manual, because FT8 needs the time right to about 0.5 s."></button>
+        <button type="button" id="clock-offset" class="clock-offset" popovertarget="clock-popover" title="Correct the clock: FT8 needs it right to about 0.5 s."></button>
         <div id="clock-popover" class="clock-popover" popover aria-labelledby="clock-popover-heading">
             <h2 id="clock-popover-heading">Clock correction</h2>
             <div class="clock-choice">
@@ -103,6 +103,7 @@
         <h2 id="wf-heading">Waterfall</h2>
         <div class="wf-frame">
             <canvas aria-label="Waterfall of received audio. Scroll to zoom the frequency axis, drag to move, double-click to reset the view."></canvas>
+            <p class="wf-empty">No audio received yet. Signals appear here as bright vertical traces.</p>
         </div>
         <div class="wf-axis" aria-hidden="true"></div>
         <div class="wf-controls">
@@ -114,7 +115,7 @@
         </div>
         <details class="wf-help" open>
             <summary>How to read and zoom the waterfall</summary>
-            <p class="help">Audio frequency increases from left to right. The newest row is at the top, with a new row every 0.16 s. Brighter means a stronger signal. Horizontal lines mark the start of each 15 s slot. Each decoded signal is labelled with its message, and the red mark on the top edge is your transmit frequency.</p>
+            <p class="help">Audio frequency increases from left to right. The newest row is at the top, with a new row every 0.16 s. Brighter means a stronger signal. Horizontal lines mark the start of each 15 s slot. Each decoded signal is labelled with its message.</p>
             <p class="help">Scroll or pinch to zoom the frequency axis; Alt+scroll (Option+scroll on a Mac) zooms the time axis. Drag sideways to move along the frequency axis, or drag up to see earlier slots. Double-click to reset the view.</p>
         </details>
     </section>

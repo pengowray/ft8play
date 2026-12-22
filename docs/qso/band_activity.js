@@ -118,10 +118,11 @@ export class BandActivity {
                 td.textContent = value;
                 if (i === 3) {
                     td.className = 'ba-msg';
-                    if (kind === 'to-me') {
+                    const label = { 'to-me': 'To you', cq: 'Calling CQ' }[kind];
+                    if (label) {
                         const tag = document.createElement('span');
                         tag.className = 'ba-tag';
-                        tag.textContent = 'To you';
+                        tag.textContent = label;
                         td.appendChild(tag);
                     }
                 }

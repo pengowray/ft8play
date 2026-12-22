@@ -9,7 +9,8 @@ const signed = (s) => `${s >= 0 ? '+' : '−'}${Math.abs(s).toFixed(2)} s`;
 
 const TEXT = {
     none: 'Clock correction: none',
-    correction: (s) => `Clock correction: ${signed(s)}`,
+    auto: (s) => `Clock correction: ${signed(s)}`,
+    manual: (s) => `Manual correction: ${signed(s)}`,
     autoNow: (s) => `Current correction: ${signed(s)}`,
 };
 
@@ -87,7 +88,7 @@ export class ClockDisplay {
         this.bar.setAttribute('aria-valuenow', into.toFixed(0));
         $('slot-label').textContent = `${clock.isEvenSlot(clock.slotIndex(now)) ? 'Even' : 'Odd'} slot · ${into.toFixed(1)} of ${clock.mode.slotSeconds} s`;
         const offset = clock.offsetMs / 1000;
-        const text = offset === 0 ? TEXT.none : TEXT.correction(offset);
+        const text = !clock.autoCorrect ? TEXT.manual(offset) : offset === 0 ? TEXT.none : TEXT.auto(offset);
         const button = $('clock-offset');
         if (button.textContent !== text) button.textContent = text;
         if ($('clock-popover').matches(':popover-open')) {

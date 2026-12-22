@@ -51,6 +51,7 @@ export class Waterfall {
         this.canvas = root.querySelector('canvas');
         this.axis = root.querySelector('.wf-axis');
         this.readout = root.querySelector('.wf-readout');
+        this.empty = root.querySelector('.wf-empty');
         this.ctx = this.canvas.getContext('2d');
         this.geometry = null;
 
@@ -127,6 +128,7 @@ export class Waterfall {
         this.rows.unshift({ data: row, floor, time });
         if (this.rows.length > HISTORY_ROWS) this.rows.pop();
         this.rowsAdded++;
+        this.empty.hidden = true;
         if (this.pendingMark) {
             this.marks.push({ row: this.newestRow, ...this.pendingMark });
             this.pendingMark = null;
@@ -365,11 +367,22 @@ export class Waterfall {
             ctx.strokeRect(x0, 1, Math.max(4, x1 - x0), h - 2);
         }
 
-        // My transmit frequency: a red bar along the top edge, 50 Hz wide (8 tones).
+        // My transmit frequency: a red bar along the top edge, 50 Hz wide (8 tones), with a label
+        // beside it (on its left near the right edge).
         if (this.txHz != null) {
             const x0 = this.hzToX(this.txHz), x1 = this.hzToX(this.txHz + 50);
             ctx.fillStyle = '#e5484d';
-            ctx.fillRect(x0, 0, Math.max(3, x1 - x0), 5);
+            const width = Math.max(3, x1 - x0);
+            ctx.fillRect(x0, 0, width, 5);
+            const text = `TX ${this.txHz} Hz`;
+            const tw = ctx.measureText(text).width + 6;
+            const left = x0 + width + 2 + tw > w ? x0 - 2 - tw : x0 + width + 2;
+            if (x0 + width > 0 && x0 < w) {
+                ctx.fillStyle = 'rgba(0,0,0,0.75)';
+                ctx.fillRect(left, 0, tw, 15);
+                ctx.fillStyle = '#ff9a9d';
+                ctx.fillText(text, left + 3, 14);
+            }
         }
 
         // Pointer line.
