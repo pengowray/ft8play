@@ -174,7 +174,7 @@ export class TransmitPanel {
             if (qso.state === STATE.CQ) state = 'CQ ready to send';
             if (qso.state === STATE.CALLING) state = `Call to ${seq.dxCall} ready to send`;
             // The other station repeated its last message, so it didn't receive the sign-off.
-            if (qso.state === STATE.SIGNING_OFF && seq.completed?.dxCall === seq.dxCall) {
+            if (qso.state === STATE.SIGNING_OFF && seq.signedOff) {
                 state = `${qso.next.text.split(' ').at(-1)} to ${seq.dxCall} ready to send again`;
             }
         }

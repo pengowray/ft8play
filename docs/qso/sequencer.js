@@ -14,8 +14,8 @@
 //                 (they may skip their grid and send a report straight away -> tx3)
 // Answering a CQ: tx1 -> they send a report -> tx3 -> they send RR73/RRR -> tx5 -> done
 //                                            they send 73 -> done (no reply needed)
-// A QSO is logged when it is complete: after sending RR73 (tx4) or 73 (tx5), or on hearing
-// their 73 or RR73 after my R+report.
+// A QSO is logged when it is complete: after sending RR73 (tx4), or on hearing their RR73, RRR
+// or 73 after my R+report. My 73 (tx5) is still sent after an RR73 or RRR.
 
 import { parseMessageParts } from '../ft8_parts.js';
 
@@ -25,7 +25,7 @@ export const STATE = {
     CALLING: 'calling',       // answering D's CQ (tx1), waiting for a report
     REPORT_SENT: 'report',    // sent tx2, waiting for R+report
     ROGER_SENT: 'roger',      // sent tx3, waiting for RR73/RRR/73
-    SIGNING_OFF: 'signoff',   // about to send tx4 or tx5 (QSO complete once sent)
+    SIGNING_OFF: 'signoff',   // about to send tx4 (QSO complete once sent) or tx5
     DONE: 'done',             // QSO complete; nothing more to send
 };
 
@@ -64,6 +64,7 @@ export class Sequencer {
         this.txEven = null;         // transmit in even (true) or odd (false) slots
         this.repeats = 0;           // transmissions since the last reply
         this.completed = null;      // log entry of the last completed QSO
+        this.signedOff = false;     // the QSO has reached DONE (it can return to SIGNING_OFF)
     }
 
     /** The standard messages for the current DX station. */
@@ -173,6 +174,7 @@ export class Sequencer {
             case 'RRR':
             case 'RR73':
                 // Also when already done: they didn't hear my 73, so send it again.
+                if (this.state === STATE.ROGER_SENT) this.record();
                 if (this.state === STATE.ROGER_SENT || this.state === STATE.CALLING || this.state === STATE.DONE) {
                     this.state = STATE.SIGNING_OFF;
                     this.nextKey = 'tx5';
@@ -203,7 +205,13 @@ export class Sequencer {
         if (this.state === STATE.DONE) return;
         this.state = STATE.DONE;
         this.nextKey = null;
-        if (this.completed?.dxCall === this.dxCall) return; // a repeat of the sign-off: already logged
+        this.signedOff = true;
+        this.record();
+    }
+
+    /** Makes the log entry, once per QSO. */
+    record() {
+        if (this.completed?.dxCall === this.dxCall) return;
         this.completed = {
             dxCall: this.dxCall,
             dxGrid: this.dxGrid,

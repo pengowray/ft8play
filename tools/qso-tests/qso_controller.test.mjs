@@ -228,3 +228,27 @@ test('qsoWith: from the first reply until the QSO is logged', () => {
     seen.push(qso.qsoWith);
     assert.deepEqual(seen, [null, null, 'WA9XYZ', 'WA9XYZ', null, null]);
 });
+
+test('a QSO is logged once, when their RR73 is received, even if my 73 is never sent', () => {
+    const clock = new SlotClock({ now: () => EVEN_SLOT_MS + 5000 });
+    const transmitter = new Transmitter({ clock });
+    const qso = new QsoController({ clock, transmitter });
+    const logged = [];
+    qso.addEventListener('logged', (e) => logged.push(e.detail.dxCall));
+    qso.setStation('K1ABC', 'FN42');
+    const decode = (text) => ({ slot: 1, text, bits: transmitter.prepare(text).c77, snr: 0 });
+    qso.answer(decode('CQ WA9XYZ EN52'));
+    qso.onDecodes({ slot: 1, decodes: [decode('K1ABC WA9XYZ -05')] });
+    assert.equal(qso.qsoWith, 'WA9XYZ');
+    assert.deepEqual(logged, []);
+    qso.onDecodes({ slot: 1, decodes: [decode('K1ABC WA9XYZ RR73')] });
+    assert.equal(qso.next.text, 'WA9XYZ K1ABC 73');
+    assert.equal(qso.qsoWith, null);
+    assert.equal(qso.seq.signedOff, false);
+    assert.deepEqual(logged, ['WA9XYZ']);
+    qso.seq.afterTransmit('tx5');
+    qso.onDecodes({ slot: 1, decodes: [] });
+    assert.equal(qso.seq.signedOff, true);
+    qso.answer(decode('CQ G4ABC IO91'));
+    assert.deepEqual(logged, ['WA9XYZ']);
+});

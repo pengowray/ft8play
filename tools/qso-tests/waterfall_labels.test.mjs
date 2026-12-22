@@ -30,3 +30,9 @@ test('a label near the right edge ends at the edge; signals out of view have non
 test('a slot too short for a label has none', () => {
     assert.deepEqual(placeLabels([{ text: 'a', x0: 5, x1: 9, y: 0, textWidth: 10 }], { width: 100, top: 0, bottom: 12 }), []);
 });
+
+test('a message to my call gets the only space', () => {
+    const s = (text, x0, first) => ({ text, x0, x1: x0 + 6, y: 0, textWidth: 80, first });
+    const labels = placeLabels([s('CQ', 10), s('to me', 40, true)], { width: 329, top: 0, bottom: 16 });
+    assert.deepEqual(labels.map((l) => l.text), ['to me']);
+});

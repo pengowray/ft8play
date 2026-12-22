@@ -90,7 +90,7 @@ pipeline.addEventListener('row', (e) => waterfall.addRow(e.detail.row, e.detail.
 pipeline.addEventListener('decodes', (e) => {
     const result = e.detail;
     bandActivity.addSlot(result);
-    waterfall.addDecodes(result.slot, result.decodes);
+    waterfall.addDecodes(result.slot, result.decodes.map((d) => ({ ...d, first: bandActivity.classify(d.text) === 'to-me' })));
     qso.onDecodes(result);
     // Correct the clock from received signals, but not from simulated ones.
     if (receive.realSignals && typeof result.slot === 'number') {

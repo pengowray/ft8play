@@ -123,7 +123,7 @@ export class BandActivity {
                         const tag = document.createElement('span');
                         tag.className = 'ba-tag';
                         tag.textContent = label;
-                        td.appendChild(tag);
+                        td.append(document.createElement('wbr'), tag); // a tag that doesn't fit wraps by itself
                     }
                 }
                 tr.appendChild(td);
@@ -134,7 +134,7 @@ export class BandActivity {
             tr.addEventListener('mouseleave', () => this.onHover(null));
             tr.addEventListener('click', () => this.select(tr, d));
             tr.addEventListener('dblclick', () => this.onPick(d));
-            tr.addEventListener('keydown', (e) => { if (e.key === 'Enter') this.onPick(d); });
+            tr.addEventListener('keydown', (e) => { if (e.key === 'Enter') { this.select(tr, d); this.onPick(d); } });
             rows.push(tr);
             if (d === this.selected) {
                 tr.classList.add('ba-selected');

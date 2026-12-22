@@ -47,8 +47,9 @@ const pad2 = (n) => String(n).padStart(2, '0');
 /**
  * Where to draw a slot's message labels: at the latest end of each signal's trace, inside the slot.
  * A label that would overlap another one goes lower. Labels that don't fit in the slot are left out.
- * @param {Array<{text: string, x0: number, x1: number, y: number, textWidth: number}>} signals
- *   x0 to x1: the signal's left and right edge; y: the latest end of its trace
+ * @param {Array<{text: string, x0: number, x1: number, y: number, textWidth: number, first?: boolean}>} signals
+ *   x0 to x1: the signal's left and right edge; y: the latest end of its trace; first: placed
+ *   before the others, so it is not the one left out
  * @param {{width: number, top: number, bottom: number, taken?: Array<object>}} area canvas width,
  *   the slot's top and bottom edges, and boxes already in use ({ x0, x1, y0, y1 })
  * @returns {Array<{text: string, x0: number, x1: number, y0: number, y1: number}>}
@@ -56,7 +57,7 @@ const pad2 = (n) => String(n).padStart(2, '0');
 export function placeLabels(signals, { width, top, bottom, taken = [] }) {
     const boxes = [...taken];
     const labels = [];
-    for (const s of [...signals].sort((a, b) => a.x0 - b.x0)) {
+    for (const s of [...signals].sort((a, b) => !!b.first - !!a.first || a.x0 - b.x0)) {
         if (s.x1 < 0 || s.x0 > width) continue;
         const w = s.textWidth + 5;
         const x0 = clamp(s.x0 - 1, 0, Math.max(0, width - w)); // not cut off at the right edge
@@ -168,12 +169,12 @@ export class Waterfall {
         this.queueRender();
     }
 
-    /** Labels a slot's decoded messages on their signals. */
+    /** Labels a slot's decoded messages on their signals. Those with `first` get space first. */
     addDecodes(key, decodes) {
         // A slot is decoded in parts if receiving stopped and started again during it.
         const labels = this.labels.get(key) ?? [];
         const more = decodes.filter(d => !labels.some(l => l.text === d.text));
-        this.labels.set(key, [...labels, ...more.map(d => ({ freqHz: d.freqHz, dt: d.dt, text: d.text }))]);
+        this.labels.set(key, [...labels, ...more.map(d => ({ freqHz: d.freqHz, dt: d.dt, text: d.text, first: d.first }))]);
         const keep = new Set(this.marks.map(m => m.key));
         for (const k of this.labels.keys()) if (!keep.has(k)) this.labels.delete(k);
         this.queueRender();
@@ -379,6 +380,7 @@ export class Waterfall {
             if (bottom < 0 || top > h) continue;
             const signals = decodes.map(d => ({
                 text: d.text,
+                first: d.first,
                 x0: this.hzToX(d.freqHz),
                 x1: this.hzToX(d.freqHz + 50),
                 y: this.rowToY(m.row + Math.round((0.5 + d.dt) / 0.16) + 79),
