@@ -157,6 +157,7 @@ export class BandActivity {
         tr.classList.add('ba-selected');
         tr.after(this.answerRow);
         this.onSelect(d);
+        this.answerRow.scrollIntoView({ block: 'nearest' }); // the end of the list box may hide it
     }
 
     /** What the Answer button under the selected message says, and why it is disabled, if it is. */

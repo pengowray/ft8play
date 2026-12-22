@@ -61,7 +61,7 @@ body {
 .title { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
 h1 { font-size: 20px; margin: 0; }
 .stage { color: var(--muted); font-size: 13px; }
-.back { font-size: 13px; color: var(--accent); }
+.back { font-size: 13px; color: var(--accent); padding: 4px 0; display: inline-block; }
 
 .clock { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .utc { font: 600 22px/1 ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-variant-numeric: tabular-nums; }
@@ -110,6 +110,7 @@ h2 { font-size: 15px; margin: 0 0 6px; }
 /* "Not set" is a missing value: muted italic, like "Unknown" in the log. */
 #dial:has(option[value=""]:checked) { color: var(--muted); font-style: italic; }
 .nowrap { white-space: nowrap; }
+@media (hover: none) { .mouse-only { display: none; } }
 .source-label { font-size: 13px; color: var(--muted); }
 .source { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
 .source label { display: flex; align-items: center; gap: 6px; padding: 8px 12px; cursor: pointer; min-height: 40px; }

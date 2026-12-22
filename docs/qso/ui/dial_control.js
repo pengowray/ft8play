@@ -49,10 +49,14 @@ export class DialControl {
         }
 
         const hz = this.dial.hz;
+        const options = dialOptions(hz, TEXT.unset);
         if (document.activeElement !== this.select) {
-            this.select.replaceChildren(...dialOptions(hz, TEXT.unset));
-            this.select.value = hz ?? '';
+            this.select.replaceChildren(...options);
+        } else if (![...this.select.options].some((o) => o.value === String(hz ?? ''))) {
+            // The user may have the list open, so only add the missing choice (always the first).
+            this.select.prepend(options[0]);
         }
+        this.select.value = hz ?? '';
         this.note.textContent = rtl && cat ? TEXT.note.both : rtl || cat ? '' : TEXT.note.logOnly;
     }
 }

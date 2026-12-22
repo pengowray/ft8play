@@ -131,10 +131,8 @@ export class TransmitPanel {
 
     answerSelected() {
         const d = this.selectedDecode;
-        if (!d) return;
-        const blocker = this.qso.blocker();
-        if (blocker) this.onError(blocker);
-        else if (!this.qso.answer(d)) this.onError(`Can't answer "${d.text}": the sender's full callsign isn't in the message.`);
+        if (!d || this.qso.blocker()) return; // the reason is shown beside the Answer button
+        if (!this.qso.answer(d)) this.onError(`Can't answer "${d.text}": the sender's full callsign isn't in the message.`);
     }
 
     render() {
