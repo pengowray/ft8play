@@ -110,10 +110,10 @@ function chooseTxOutput() {
 receive.addEventListener('change', () => { chooseTxOutput(); transmit.render(); bandActivity.render(); });
 chooseTxOutput();
 transmit.render();
-// Signals from before a change of input or band say nothing about which frequencies are clear now.
+// Signals from an earlier start, input or band say nothing about which frequencies are clear now.
 let heardKind = null;
 receive.addEventListener('change', () => {
-    if (receive.kind && receive.kind !== heardKind) { heardKind = receive.kind; waterfall.forgetSlots(); }
+    if (receive.kind !== heardKind) { heardKind = receive.kind; waterfall.forgetSlots(); }
     txFreqPicker.render();
 });
 dial.addEventListener('change', () => { waterfall.forgetSlots(); txFreqPicker.render(); });

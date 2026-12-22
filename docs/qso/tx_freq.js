@@ -11,16 +11,18 @@ export function snapTxFreq(hz) {
     return Math.max(TX_FREQ_MIN_HZ, Math.min(TX_FREQ_MAX_HZ, Math.round(hz / STEP_HZ) * STEP_HZ));
 }
 
-// Many SSB filters pass about 300 to 2700 Hz, so only that part is searched. A receiver with a
-// narrower filter is recognised by its much weaker noise outside the filter.
+// Many SSB filters pass about 300 to 2700 Hz, so only that part is searched. If the receiver's
+// filter is narrower, the noise at the ends of this range is much weaker than anywhere else.
 const SEARCH_FROM_HZ = 300;
 const SEARCH_TO_HZ = 2700 - SIGNAL_HZ;
-const OUTSIDE_FILTER = 0.25;  // 6 dB below the typical noise
-const NOISE_RANGE_HZ = 400;   // the noise level at a frequency is taken from this far on both sides
-const SIGNAL_RATIO = 1.3;     // power in 50 Hz, relative to the noise there. In white noise the slot averages stay below it
+const OUTSIDE_FILTER = 0.25;  // 6 dB weaker
+const SIGNAL_RATIO = 1.4;     // average power in 50 Hz, relative to the noise there: a signal of about -17 dB SNR
+const CARRIER_RATIO = 1.6;    // noise in 50 Hz, relative to the quietest places nearby: a carrier or other steady signal
+const NEARBY_HZ = 400;
 const ENOUGH_MARGIN_HZ = 20;  // a clear frequency with this much space on both sides is kept
 
 const LINEAR = Float64Array.from({ length: 256 }, (_, v) => 10 ** (v / 20)); // waterfall value (half dB steps) to power
+const MEDIAN_OF_NOISE = Math.LN2; // the median power of white noise, relative to its average
 const quantile = (values, q) => [...values].sort((a, b) => a - b)[Math.floor(q * (values.length - 1))];
 
 /**
@@ -38,34 +40,48 @@ export function findClearTxFreq({ slots, minFreq, binHz, current }) {
     if (!slots.length) return null;
     const freqs = [];
     for (let hz = SEARCH_FROM_HZ; hz <= SEARCH_TO_HZ; hz += STEP_HZ) freqs.push(hz);
-    const near = NOISE_RANGE_HZ / STEP_HZ;
-    const level = freqs.map(() => 0); // the strongest slot's power relative to the noise
+    const near = NEARBY_HZ / STEP_HZ;
+    const level = freqs.map(() => 0); // in the slot with the strongest signal: 1 or more is a signal
     const usable = freqs.map(() => true);
     const decoded = freqs.map((hz) => slots.some((s) => s.freqs.some((f) => Math.abs(f - hz) < SIGNAL_HZ)));
 
     for (const { rows } of slots) {
-        // Average power of each bin, with every row scaled to its own median: the receiver's gain may vary.
-        const power = new Float64Array(rows[0].length);
-        for (const row of rows) {
+        // Every row is scaled to its own median, because the receiver's gain may vary.
+        const scaled = rows.map((row) => {
             const median = LINEAR[Uint8Array.from(row).sort()[row.length >> 1]];
-            for (let b = 0; b < row.length; b++) power[b] += LINEAR[row[b]] / median;
+            return Float64Array.from(row, (v) => LINEAR[v] / median);
+        });
+        // An FT8 signal is on each of its 8 tones only part of the time. So a bin's median over the
+        // slot is the noise level, even below a strong signal, and the signal raises the average.
+        const bins = rows[0].length;
+        const average = new Float64Array(bins), noise = new Float64Array(bins);
+        const column = new Float64Array(rows.length);
+        for (let b = 0; b < bins; b++) {
+            for (let r = 0; r < rows.length; r++) { column[r] = scaled[r][b]; average[b] += column[r] / rows.length; }
+            noise[b] = column.sort()[rows.length >> 1] / MEDIAN_OF_NOISE;
         }
-        const inSignal = freqs.map((hz) => {
+        const inSignal = (values) => freqs.map((hz) => {
             const from = Math.max(0, Math.round((hz - minFreq) / binHz));
-            const to = Math.min(power.length, Math.round((hz + SIGNAL_HZ - minFreq) / binHz));
+            const to = Math.min(bins, Math.round((hz + SIGNAL_HZ - minFreq) / binHz));
             let sum = 0;
-            for (let b = from; b < to; b++) sum += power[b];
+            for (let b = from; b < to; b++) sum += values[b];
             return sum / (to - from);
         });
-        const typical = quantile(inSignal, 0.5);
-        inSignal.forEach((p, i) => {
-            const noise = quantile(inSignal.slice(Math.max(0, i - near), i + near + 1), 0.25);
-            level[i] = Math.max(level[i], p / noise);
-            if (p < typical * OUTSIDE_FILTER) usable[i] = false;
+        const averages = inSignal(average), noises = inSignal(noise);
+        freqs.forEach((_, i) => {
+            const nearby = quantile(noises.slice(Math.max(0, i - near), i + near + 1), 0.1);
+            level[i] = Math.max(level[i], averages[i] / noises[i] / SIGNAL_RATIO, noises[i] / nearby / CARRIER_RATIO);
         });
+        // The quiet runs at both ends are outside the filter if no place between them is nearly as
+        // quiet. On a crowded band, strong signals raise the typical level, and then a gap at the
+        // end is quiet too, but so are the other gaps.
+        const quiet = quantile(noises, 0.5) * OUTSIDE_FILTER;
+        const from = noises.findIndex((n) => n >= quiet), to = noises.findLastIndex((n) => n >= quiet);
+        const quietest = Math.min(...noises.slice(from, to + 1));
+        noises.forEach((n, i) => { if ((i < from || i > to) && n < quietest * OUTSIDE_FILTER) usable[i] = false; });
     }
 
-    const clear = freqs.map((_, i) => usable[i] && !decoded[i] && level[i] < SIGNAL_RATIO);
+    const clear = freqs.map((_, i) => usable[i] && !decoded[i] && level[i] < 1);
     let best = null; // the longest run of clear frequencies
     let own = null;  // the run that has the current frequency
     for (let i = 0; i < freqs.length; i++) {

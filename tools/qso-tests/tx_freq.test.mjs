@@ -39,18 +39,30 @@ test('a signal on my frequency moves it to the middle of the widest gap', () => 
 });
 
 test('a weak signal that was not decoded counts, and so does a decoded one with no visible power', () => {
-    assert.equal(find([slot([{ hz: 1500, snr: -1 }]), slot(), slot(), slot()], 1500).result, 'moved');
+    // 0 dB relative to the noise in 50 Hz is about -17 dB in FT8 reports (noise in 2500 Hz).
+    for (let i = 0; i < 10; i++) assert.equal(find([slot([{ hz: 1500, snr: 0 }]), slot(), slot(), slot()], 1500).result, 'moved');
     assert.equal(find([slot([{ hz: 1500, snr: -30 }], { decoded: true })], 1500).result, 'moved');
 });
 
 test('busy band: the result avoids every signal, and pressing again keeps it', () => {
     const signals = [320, 400, 480, 560, 700, 780, 860, 940, 1100, 1250, 1330, 1410, 1500, 1560, 1640, 1900, 1980, 2060, 2200, 2280, 2450, 2600]
-        .map((hz, i) => ({ hz, snr: (i * 7) % 20 }));
+        .map((hz, i) => ({ hz, snr: 1 + (i * 7) % 20 }));
     const slots = [slot(signals.filter((_, i) => i % 2)), slot(signals.filter((_, i) => i % 2 === 0))];
     const { hz, result } = find(slots, 1500);
     assert.equal(result, 'moved');
     assert.ok(!overlaps(hz, signals), `${hz}`);
     assert.deepEqual(find([...slots, slot(signals)], hz), { hz, result: 'kept' });
+});
+
+test('30 strong signals per slot: the only gap is found', () => {
+    const signals = [];
+    for (let hz = 250; hz < 2720; hz += 44) if (hz <= 1350 || hz >= 1600) signals.push({ hz, snr: 10 + (hz % 31) });
+    const half = (n) => slot(signals.filter((_, i) => i % 2 === n));
+    for (const current of [500, 1500]) {
+        const { hz, result } = find([half(0), half(1), slot(signals), half(1)], current);
+        assert.notEqual(result, 'busy');
+        assert.ok(!overlaps(hz, signals), `${hz}`);
+    }
 });
 
 test('no gap of 50 Hz: the frequency with the weakest signals', () => {
@@ -61,10 +73,15 @@ test('no gap of 50 Hz: the frequency with the weakest signals', () => {
 });
 
 test('outside a narrow receive filter is not clear', () => {
-    const filter = { gain: (hz) => (hz < 500 || hz > 2000 ? 0.001 : 1) };
+    const filter = { gain: (hz) => (hz < 500 || hz > 2000 ? 0.05 : 1) };
     const { hz, result } = find([slot([{ hz: 1200, snr: 10 }], filter)], 2400);
     assert.equal(result, 'moved');
     assert.ok(hz >= 480 && hz <= 1960 && !overlaps(hz, [{ hz: 1200 }]), `${hz}`);
+});
+
+test('a steady carrier on my frequency counts', () => {
+    const carrier = { gain: (hz) => (hz >= 1520 && hz < 1523.2 ? 200 : 1) };
+    assert.equal(find([slot([], carrier), slot([], carrier)], 1500).result, 'moved');
 });
 
 test('a noise level that slopes across the band is not taken for signals', () => {

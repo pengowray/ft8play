@@ -13,7 +13,7 @@ const TEXT = {
     kept: (hz) => `TX is already on a clear spot: ${hz} Hz`,
     busy: (hz) => `No clear spot. TX set to ${hz} Hz`,
     busyKept: (hz) => `No clear spot. TX is still ${hz} Hz`,
-    title: 'Puts your signal in the middle of the widest gap between the signals received in the latest slots.',
+    title: 'Moves your signal to the widest gap between 300 and 2700 Hz, unless your TX frequency is already clear. Checks the latest 4 slots.',
     disabledTitle: 'Available after one full 15-second slot is received.',
 };
 
