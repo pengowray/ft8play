@@ -205,7 +205,7 @@ button.quiet:hover:not(:disabled) { color: var(--text); text-decoration: underli
     .top .slot-label { white-space: nowrap; min-width: 10.5em; }
     .top h1 { font-size: 18px; }
     .top .tx-banner { order: 3; }
-    .top .clock-offset { margin-left: auto; padding: 4px 6px; white-space: nowrap; }
+    .top .clock-offset { margin-left: auto; padding: 4px; white-space: nowrap; }
     .slot-bar { width: auto; flex: 1; }
     .waterfall canvas { height: 200px; }
     /* Its own line, kept while it is empty, so the page doesn't move when the decoder has loaded. */
