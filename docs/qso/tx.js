@@ -112,6 +112,7 @@ export class Transmitter extends EventTarget {
         const { output } = this;
         if (output === SOUND_CARD) {
             await this.ensureAudio();
+            if (tx !== this.current) return tx; // halted while the audio output was starting
             const ctx = this.context;
             const wave = genFt8Wave(prepared.tones, { sampleRate: ctx.sampleRate, f0: freqHz, symbolSeconds: this.mode.symbolSeconds });
             const buffer = ctx.createBuffer(1, wave.length, ctx.sampleRate);

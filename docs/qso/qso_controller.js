@@ -100,16 +100,18 @@ export class QsoController extends EventTarget {
     }
 
     stopQso() {
-        this.tx.halt();
+        // Before halting: onTxDone books the next message if there still is one.
         this.seq = null;
         this.override = null;
+        this.tx.halt();
         this.changed();
     }
 
     /** Stop transmitting now, and turn transmitting off (like WSJT-X's Halt Tx). */
     halt() {
-        this.tx.halt();
+        // Before halting: while enabled, onTxDone books the message again.
         this.enabled = false;
+        this.tx.halt();
         this.changed();
     }
 
