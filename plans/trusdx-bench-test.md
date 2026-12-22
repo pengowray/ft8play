@@ -23,7 +23,7 @@ Leave **Enable transmit** off.
 3. [ ] The waterfall shows signals on a busy band (20 m by day, 40 m at night), and messages appear within two slots (30 s).
 4. [ ] Write down the usual DT of the decoded messages: ______ s. Check that the computer's clock is right first. If most are more than 0.5 s from 0, the radio or the USB link has a delay that the page should correct for.
 5. [ ] Receive for 10 minutes. The audio doesn't stop, and the usual DT stays the same.
-6. [ ] If a second receiver is on the same band, compare the Freq of the same messages. The difference should be the same for low and high frequencies. If it grows with the frequency, the receive sample rate is wrong.
+6. [ ] If a second receiver is on the same band, compare the Freq of the same messages. The difference should be the same near 500 Hz and near 2,800 Hz. If it is about 4 Hz more at the higher frequency, the receive sample rate is wrong. Freq is only accurate to about 3 Hz, so average at least 10 messages at each end.
 7. [ ] Press **Stop receiving**, then **Start receiving**. It starts again without choosing the port.
 
 ## Part 2: transmit (dummy load connected)
