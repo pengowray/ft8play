@@ -31,10 +31,16 @@ export class QsoController extends EventTarget {
         this.seq = null;
         this.override = null;     // { key, text } chosen by the user instead of the sequencer's next
         this.booked = null;       // slot index of a booked transmission
+        this.stoppedQso = null;   // station of a QSO the user stopped before it was complete
+        this.sent = [];           // my latest transmissions: { slot, text, freqHz }
         this.log = [];
         this.lastError = '';
 
         this.tx.addEventListener('done', (e) => this.onTxDone(e.detail));
+        this.tx.addEventListener('ptton', (e) => {
+            const { slot, sent, freqHz } = e.detail;
+            this.sent = [...this.sent.slice(-99), { slot, text: sent, freqHz }];
+        });
         for (const type of ['scheduled', 'ptton', 'audiostart', 'pttoff']) this.tx.addEventListener(type, () => this.changed());
     }
 
@@ -90,7 +96,8 @@ export class QsoController extends EventTarget {
 
     /** Switches to a new CQ or QSO. A message of the previous one is stopped, even if it is on air. */
     startWith(seq) {
-        this.stopQso();
+        this.dropQso();
+        this.stoppedQso = null;
         this.seq = seq;
         this.changed();
         this.maybeBook();
@@ -122,12 +129,25 @@ export class QsoController extends EventTarget {
         this.maybeBook();
     }
 
+    /** Stop transmitting now, turn transmitting off, and forget the QSO or CQ. */
     stopQso() {
+        this.stoppedQso = this.qsoWith;
+        this.enabled = false;
+        this.dropQso();
+        this.changed();
+    }
+
+    dropQso() {
         // Before halting: onTxDone books the next message if there still is one.
         this.seq = null;
         this.override = null;
         this.tx.halt();
-        this.changed();
+    }
+
+    /** Whether a decode is one of my own transmissions, heard by this page's receiver. */
+    isOwn(decode, slot) {
+        // A second receiver can be some tens of Hz off.
+        return this.sent.some((t) => t.slot === slot && t.text === decode.text && Math.abs(t.freqHz - decode.freqHz) < 100);
     }
 
     /** Stop transmitting now, and turn transmitting off (like WSJT-X's Halt Tx). */

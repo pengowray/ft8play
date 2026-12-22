@@ -41,8 +41,8 @@
         </div>
     </div>
     <div id="tx-banner" class="tx-banner" role="status" hidden>
-        <strong id="tx-banner-label"></strong> <span id="tx-banner-text"></span>
-        <button type="button" class="halt" data-halt>Halt TX</button>
+        <strong id="tx-banner-label"></strong> <span><span id="tx-banner-text"></span><span id="tx-banner-freq"></span></span> <span id="tx-banner-left"></span>
+        <button type="button" class="halt" data-halt title="Stops sending at once; press Enable transmit to continue.">Halt TX</button>
     </div>
 </header>
 
@@ -150,13 +150,13 @@
         <p class="help station-help">My call and My grid are saved in this browser only.</p>
         <p id="qso-state" class="qso-state">Not in a QSO</p>
         <div class="tx-main">
-            <button type="button" id="tx-enable" class="tx-enable" aria-pressed="false">Enable transmit</button>
-            <button type="button" class="halt" data-halt>Halt TX</button>
+            <button type="button" id="tx-enable" class="tx-enable">Enable transmit</button>
+            <button type="button" class="halt" data-halt title="Stops sending at once; press Enable transmit to continue.">Halt TX</button>
         </div>
         <p id="tx-status" class="tx-status"></p>
         <div class="qso-actions">
             <button type="button" id="call-cq">Call CQ</button>
-            <button type="button" id="stop-qso" title="Stops the QSO and any transmission now. Transmit stays enabled." hidden>Stop QSO</button>
+            <button type="button" id="stop-qso" hidden></button>
             <button type="button" id="answer" hidden></button>
         </div>
         <ol id="tx-messages" class="tx-messages" aria-label="Messages for this QSO"></ol>

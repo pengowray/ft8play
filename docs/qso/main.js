@@ -41,9 +41,10 @@ const transmit = new TransmitPanel({
 const bandActivity = new BandActivity(document.querySelector('.band-activity'), {
     onHover: (d) => waterfall.showSignal(d ? d.freqHz : null),
     onSelect: (d) => transmit.select(d),
+    isOwn: (d, slot) => qso.isOwn(d, slot),
     onPick: (d) => {
         transmit.select(d);
-        // During a QSO this only selects the message: its Answer button says that the QSO will stop.
+        // During a QSO this only selects the message: its Answer button says that the QSO will be abandoned.
         if (!qso.qsoWith) transmit.answerSelected();
     },
     onAnswer: () => {

@@ -13,13 +13,16 @@ export class BandActivity {
     /**
      * @param {HTMLElement} root element containing a <tbody>-less <table> and an .ba-empty element
      * @param {{onHover?: (decode: object|null) => void, onSelect?: (decode: object) => void,
-     *          onPick?: (decode: object) => void, onAnswer?: () => void}} options
+     *          onPick?: (decode: object) => void, onAnswer?: () => void,
+     *          isOwn?: (decode: object, slot: number) => boolean}} options
+     *   isOwn: whether a decode is my own transmission
      */
-    constructor(root, { onHover = () => {}, onSelect = () => {}, onPick = () => {}, onAnswer = () => {} } = {}) {
+    constructor(root, { onHover = () => {}, onSelect = () => {}, onPick = () => {}, onAnswer = () => {}, isOwn = () => false } = {}) {
         this.root = root;
         this.table = root.querySelector('table');
         this.empty = root.querySelector('.ba-empty');
         this.help = root.querySelector('.help'); // how to answer: until a message is selected
+        this.isOwn = isOwn;
         this.onHover = onHover;
         this.onSelect = onSelect; // click: select a decode
         this.onPick = onPick;     // double-click or Enter: answer it
@@ -105,7 +108,7 @@ export class BandActivity {
 
         for (const d of s.decodes) {
             const tr = document.createElement('tr');
-            const kind = this.classify(d.text);
+            const kind = this.isOwn(d, s.key) ? 'own' : this.classify(d.text);
             if (kind) tr.className = `ba-${kind}`;
             const cells = [
                 d.snr == null ? '' : String(Math.round(d.snr)),
@@ -118,7 +121,7 @@ export class BandActivity {
                 td.textContent = value;
                 if (i === 3) {
                     td.className = 'ba-msg';
-                    const label = { 'to-me': 'To you', cq: 'Calling CQ' }[kind];
+                    const label = { 'to-me': 'To you', cq: 'Calling CQ', own: 'Sent by you' }[kind];
                     if (label) {
                         const tag = document.createElement('span');
                         tag.className = 'ba-tag';

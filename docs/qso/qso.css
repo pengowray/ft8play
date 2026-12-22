@@ -183,6 +183,7 @@ button.quiet:hover:not(:disabled) { color: var(--text); text-decoration: underli
 .ba-cq td { background: var(--cq-bg); }
 .ba-tag { white-space: nowrap; margin-left: 8px; font: 600 11px system-ui, sans-serif; padding: 1px 6px; border-radius: 9px; background: var(--to-me-edge); color: #000; vertical-align: 1px; }
 /* Quieter than "To you": there are many of these. */
+.ba-own .ba-tag { background: none; color: var(--muted); padding: 1px 0; }
 .ba-cq .ba-tag { background: none; color: var(--cq-text); padding: 1px 0; }
 .ba-empty { color: var(--muted); }
 .band-activity tbody tr:not(.ba-slot, .ba-answer):hover { outline: 1px solid var(--line); outline-offset: -1px; }
@@ -241,8 +242,13 @@ button.quiet:hover:not(:disabled) { color: var(--text); text-decoration: underli
 .tx-banner strong { text-transform: uppercase; letter-spacing: 0.05em; }
 @media (max-width: 640px) {
     /* Halt TX beside the text, so the banner covers less of the page. */
-    .tx-banner { display: grid; grid-template-columns: 1fr auto; gap: 0 12px; font-size: 15px; }
-    .tx-banner button { grid-area: 1 / 2 / span 2; }
+    .tx-banner { display: grid; grid-template-columns: 1fr auto auto; gap: 0 8px; font-size: 15px; }
+    .tx-banner strong { font-size: 14px; letter-spacing: 0; line-height: 22px; }
+    /* The time left goes beside the label, so that the message fits one line. */
+    #tx-banner-left { grid-area: 1 / 2; font-size: 14px; line-height: 22px; }
+    .tx-banner > span:has(#tx-banner-text) { grid-area: 2 / 1 / auto / span 2; }
+    .tx-banner button { grid-area: 1 / 3 / span 2; }
+    #tx-banner-freq { display: none; }
 }
 /* Halt TX always works. It is grey while there is nothing to stop, and red during a transmission. */
 button.halt { font-weight: 700; }
@@ -268,8 +274,8 @@ button.halt { font-weight: 700; }
    a message is waiting for it, and outlined in green while transmit is enabled. */
 .tx-main { display: flex; gap: 8px; margin-bottom: 8px; }
 .tx-enable { flex: 1; min-height: 48px; font-weight: 600; font-size: 15px; }
-.tx-enable[aria-pressed="true"] { border: 2px solid var(--on); background: var(--slot-bg); }
-.tx-enable[aria-pressed="true"]::before { content: "● "; color: var(--on); }
+.tx-enable.on { border: 2px solid var(--on); background: var(--slot-bg); cursor: default; }
+.tx-enable.on::before { content: "● "; color: var(--on); }
 .qso-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
 .tx-messages { list-style: none; margin: 0 0 10px; padding: 0; border: 1px solid var(--line); border-radius: 6px; }
 .tx-messages li { display: flex; gap: 8px; align-items: center; padding: 6px 8px; cursor: pointer; font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }

@@ -24,6 +24,15 @@ const STATE_TEXT = {
     [STATE.DONE]: (s) => `QSO with ${s.dxCall} complete and logged`,
 };
 
+const STOPS_SENDING = 'Stops sending at once and turns transmit off.';
+/** The button that drops the CQ or QSO: { label, title }, or null if there is nothing to drop. */
+function dropButton(qso) {
+    if (qso.qsoWith) return { label: 'Abandon QSO', title: "Stops sending at once; the QSO is not logged and can't be continued." };
+    if (qso.state === STATE.CQ) return { label: 'Stop CQ', title: STOPS_SENDING };
+    if (qso.state === STATE.CALLING) return { label: 'Stop calling', title: STOPS_SENDING };
+    return null; // also when the QSO is logged and only my 73 is left to send
+}
+
 // What is missing (see QsoController.blocker): the field to fill in, and the text.
 const BLOCKED = {
     call: { field: 'my-call', text: (action) => `Enter My call to ${action}` },
@@ -113,8 +122,8 @@ export class TransmitPanel {
     setUpButtons() {
         const { transmitter, qso } = this;
         $('tx-enable').addEventListener('click', async () => {
-            const enable = !qso.enabled;
-            if (enable && transmitter.output === SOUND_CARD) {
+            if (qso.enabled) return; // "Transmit enabled" is a state; Halt TX turns it off
+            if (transmitter.output === SOUND_CARD) {
                 try {
                     await transmitter.ensureAudio();
                 } catch (err) {
@@ -122,7 +131,7 @@ export class TransmitPanel {
                     return;
                 }
             }
-            qso.setEnabled(enable);
+            qso.setEnabled(true);
         });
         $('call-cq').addEventListener('click', () => qso.callCq({ even: $('tx-parity').value === 'even' }));
         $('answer').addEventListener('click', () => this.answerSelected());
@@ -150,7 +159,7 @@ export class TransmitPanel {
 
     answerSelected() {
         const d = this.selectedDecode;
-        if (!d || this.qso.blocker()) return; // the reason is shown beside the Answer button
+        if (!d || $('answer').hidden || this.qso.blocker()) return; // a blocker is shown beside the button
         const previous = this.answered;
         this.answered = d; // before answer(), which renders
         if (this.qso.answer(d)) return;
@@ -168,6 +177,7 @@ export class TransmitPanel {
             this.onDeselect();
         }
         let state = STATE_TEXT[qso.state](seq ?? {});
+        if (qso.stoppedQso) state = `QSO with ${qso.stoppedQso} abandoned, not logged`;
         if (seq?.gaveUp) state = seq.dxCall ? `No reply from ${seq.dxCall}; stopped calling` : 'No reply to CQ; stopped calling';
         if (qso.next && !qso.enabled) {
             // Nothing is being sent, so don't say "calling".
@@ -182,14 +192,14 @@ export class TransmitPanel {
 
         const blocker = qso.blocker();
         const { qsoWith } = qso;
-        // Calling CQ would drop the QSO, so Stop QSO has to be pressed first.
+        // Calling CQ would drop the QSO, so Abandon QSO has to be pressed first.
         $('call-cq').disabled = !!blocker || !!qsoWith || qso.state === STATE.CQ;
         const answer = $('answer');
         const d = this.selectedDecode;
         const dx = d ? parseMessageParts(d.bits, d.text)?.from?.text?.replace(/[<>]/g, '') : null;
-        // The station of the current QSO is answered automatically.
-        const hidden = !d || (!!qsoWith && dx === qsoWith);
-        const label = `${qsoWith ? 'Stop QSO and answer' : 'Answer'} ${dx ?? ''}`.trim();
+        // The station of the current QSO is answered automatically, and I can't answer myself.
+        const hidden = !d || (!!qsoWith && dx === qsoWith) || dx === qso.myCall;
+        const label = `${qsoWith ? 'Abandon QSO and answer' : 'Answer'} ${dx ?? ''}`.trim();
         answer.hidden = hidden;
         answer.textContent = label;
         answer.disabled = !!blocker;
@@ -200,12 +210,16 @@ export class TransmitPanel {
         this.onAnswerChange({ hidden, label, blocker: blockerLink(blocker, 'answer'), primary: toAnswer });
         const enable = $('tx-enable');
         enable.textContent = qso.enabled ? 'Transmit enabled' : 'Enable transmit';
-        enable.title = qso.enabled ? 'Press to turn transmit off' : '';
-        enable.setAttribute('aria-pressed', String(qso.enabled));
-        enable.disabled = !!blocker && !qso.enabled;
+        enable.classList.toggle('on', qso.enabled);
+        enable.setAttribute('aria-disabled', String(qso.enabled)); // not disabled, which would lose the focus
+        enable.disabled = !qso.enabled && (!!blocker || !qso.next);
         enable.classList.toggle('primary', !qso.enabled && !!qso.next && !toAnswer);
-        $('stop-qso').hidden = !seq || qso.state === STATE.IDLE || qso.state === STATE.DONE;
-        $('stop-qso').textContent = qso.state === STATE.CQ ? 'Stop CQ' : 'Stop QSO';
+        const drop = dropButton(qso);
+        $('stop-qso').hidden = !drop;
+        if (drop) {
+            $('stop-qso').textContent = drop.label;
+            $('stop-qso').title = drop.title;
+        }
         if (seq?.txEven != null) $('tx-parity').value = seq.txEven ? 'even' : 'odd';
 
         // The six messages, with the next one marked. Click one to send it next. Not after a QSO:
@@ -253,7 +267,9 @@ export class TransmitPanel {
         if (on) {
             $('tx-banner-label').textContent = test ? 'Test mode: sending' : 'Transmitting';
             const left = Math.max(0, (tx.audioEnd - now) / 1000);
-            $('tx-banner-text').textContent = `${tx.sent} · ${tx.freqHz} Hz · ${left.toFixed(0).padStart(2, '\u2007')}\u00a0s\u00a0left`; // a digit-wide space, so Halt TX doesn't move
+            $('tx-banner-text').textContent = tx.sent;
+            $('tx-banner-freq').textContent = ` · ${tx.freqHz} Hz`;
+            $('tx-banner-left').textContent = `${left.toFixed(0).padStart(2, '\u2007')}\u00a0s\u00a0left`; // a digit-wide space, so Halt TX doesn't move
         }
 
         // The Halt TX beside Enable transmit is quiet while there is nothing to stop. It still works.
@@ -262,7 +278,7 @@ export class TransmitPanel {
         const next = this.qso.nextTxTime;
         const status = blocker ? `missing ${blocker}`
             : on ? 'Sending now'
-            : !this.qso.enabled ? 'Transmit is off'
+            : !this.qso.enabled ? (this.qso.next ? 'Transmit is off' : 'Transmit is off: no message to send')
             : next != null ? `Next transmission at ${utcTime(next)} UTC`
             : 'Nothing to send';
         if (status === this.status) return; // so that the link isn't replaced while it is being pressed

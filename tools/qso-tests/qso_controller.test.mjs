@@ -252,3 +252,34 @@ test('a QSO is logged once, when their RR73 is received, even if my 73 is never 
     qso.answer(decode('CQ G4ABC IO91'));
     assert.deepEqual(logged, ['WA9XYZ']);
 });
+
+test('Stop QSO turns transmit off and remembers the unfinished QSO; a new QSO clears it', () => {
+    const clock = new SlotClock({ now: () => EVEN_SLOT_MS + 5000 });
+    const transmitter = new Transmitter({ clock });
+    transmitter.output = null;
+    const qso = new QsoController({ clock, transmitter });
+    qso.setStation('K1ABC', 'FN42');
+    qso.callCq({ even: true });
+    qso.setEnabled(true);
+    qso.stopQso();
+    assert.deepEqual([qso.enabled, qso.stoppedQso, qso.state], [false, null, 'idle']);
+    qso.callCq({ even: true });
+    const text = 'K1ABC WA9XYZ EN52';
+    qso.onDecodes({ slot: 1, decodes: [{ text, bits: transmitter.prepare(text).c77, snr: 0 }] });
+    qso.stopQso();
+    assert.equal(qso.stoppedQso, 'WA9XYZ');
+    qso.callCq({ even: true });
+    assert.equal(qso.stoppedQso, null);
+});
+
+test('isOwn: the same slot, text and nearly the same frequency as my transmission', () => {
+    const clock = new SlotClock({ now: () => EVEN_SLOT_MS });
+    const transmitter = new Transmitter({ clock });
+    const qso = new QsoController({ clock, transmitter });
+    transmitter.emit('ptton', { slot: 30000, sent: 'CQ K1ABC FN42', freqHz: 1500 });
+    const d = { text: 'CQ K1ABC FN42', freqHz: 1530 };
+    assert.equal(qso.isOwn(d, 30000), true);
+    assert.equal(qso.isOwn(d, 30002), false);
+    assert.equal(qso.isOwn({ ...d, freqHz: 800 }, 30000), false);
+    assert.equal(qso.isOwn({ ...d, text: 'CQ G4ABC IO91' }, 30000), false);
+});
