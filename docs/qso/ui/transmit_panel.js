@@ -66,6 +66,8 @@ export class TransmitPanel {
         this.bannerUntil = 0; // performance.now() when the banner goes
         this.setUpSettings();
         this.setUpButtons();
+        this.txRows = this.createTxRows();
+        this.keepBannerInView();
         qso.addEventListener('change', () => this.render());
         radio.addEventListener('change', () => this.renderHelp());
     }
@@ -80,6 +82,7 @@ export class TransmitPanel {
             store.set('txFreq', hz);
             qso.txFreqHz = hz;
             this.waterfall.setTxFreq(hz);
+            this.renderSettingsSummary();
         };
         txFreq.addEventListener('change', applyTxFreq);
         applyTxFreq();
@@ -89,6 +92,7 @@ export class TransmitPanel {
         const applyLevel = () => {
             transmitter.setLevel(Number(level.value));
             $('tx-level-value').textContent = `${Math.round(level.value * 100)}%`;
+            this.renderSettingsSummary();
         };
         level.addEventListener('input', () => { applyLevel(); store.set('txLevel', level.value); });
         applyLevel();
@@ -102,6 +106,7 @@ export class TransmitPanel {
 
         $('tx-output').addEventListener('change', async (e) => {
             store.set('txOutput', e.target.value);
+            this.renderHelp();
             try {
                 await transmitter.setOutputDevice(e.target.value);
             } catch (err) {
@@ -119,6 +124,20 @@ export class TransmitPanel {
         const saved = store.get('txOutput');
         select.replaceChildren(new Option('Default output', ''), ...outputs.map((d, i) => new Option(d.label || `Output ${i + 1}`, d.deviceId, false, d.deviceId === saved)));
         if (!('setSinkId' in AudioContext.prototype)) select.disabled = true;
+        this.renderHelp(); // it names the output
+    }
+
+    /** Keeps the banner, with Halt TX, above a phone's keyboard. Most browsers make the page shorter
+        while the keyboard is open (interactive-widget in index.html); Safari on iPhone doesn't. */
+    keepBannerInView() {
+        const view = window.visualViewport;
+        if (!view) return;
+        const update = () => {
+            const hidden = view.scale > 1.01 ? 0 : Math.max(0, window.innerHeight - view.height - view.offsetTop);
+            document.documentElement.style.setProperty('--keyboard', `${hidden}px`);
+        };
+        view.addEventListener('resize', update);
+        view.addEventListener('scroll', update);
     }
 
     setUpButtons() {
@@ -148,6 +167,26 @@ export class TransmitPanel {
         });
     }
 
+    /** The rows Tx1 to Tx6. They are created once, so that a press doesn't lose the keyboard focus. */
+    createTxRows() {
+        const rows = ['tx1', 'tx2', 'tx3', 'tx4', 'tx5', 'tx6'].map((key) => {
+            const li = document.createElement('li');
+            li.innerHTML = `<button type="button"><span class="tx-key">${key.replace('tx', 'Tx')}</span><span></span><span class="tx-tag"></span></button>`;
+            const button = li.firstChild;
+            const [, text, tag] = button.children;
+            button.title = 'Make this message the next one sent. A transmission in progress finishes first.';
+            button.addEventListener('click', () => this.qso.choose(key));
+            return { key, li, button, text, tag };
+        });
+        $('tx-messages').querySelector('ol').replaceChildren(...rows.map((r) => r.li));
+        return rows;
+    }
+
+    /** The settings' values, for the line that opens them. */
+    renderSettingsSummary() {
+        $('tx-settings-summary').textContent = `${this.qso.txFreqHz} Hz, ${$('tx-parity').value} slots, level ${$('tx-level-value').textContent}`;
+    }
+
     /** Stops any transmission now and turns Enable transmit off. */
     halt() {
         this.qso.halt();
@@ -171,7 +210,7 @@ export class TransmitPanel {
     }
 
     render() {
-        const { qso, transmitter } = this;
+        const { qso } = this;
         const seq = qso.seq;
         if (qso.state === STATE.DONE && this.selectedDecode && this.selectedDecode === this.answered) {
             this.selectedDecode = null; // don't offer to answer the station just worked
@@ -228,23 +267,14 @@ export class TransmitPanel {
 
         // The six messages, with the next one marked. Click one to send it next. Not after a QSO:
         // they are for the station already worked. Tx1 to Tx5 need the other station's callsign.
-        const list = $('tx-messages');
         const msgs = seq && (qso.state !== STATE.DONE || qso.next) ? seq.messages() : null;
-        list.hidden = !msgs;
-        if (msgs) {
-            const next = qso.next?.key;
-            const keys = seq.dxCall ? ['tx1', 'tx2', 'tx3', 'tx4', 'tx5', 'tx6'] : ['tx6'];
-            list.replaceChildren(...keys.map((key) => {
-                const li = document.createElement('li');
-                li.dataset.key = key;
-                li.classList.toggle('next', key === next);
-                li.innerHTML = `<span class="tx-key">${key.replace('tx', 'Tx')}</span><span></span>`;
-                li.lastChild.textContent = msgs[key];
-                li.title = 'Send this message next';
-                li.addEventListener('click', () => qso.choose(key));
-                return li;
-            }));
+        $('tx-messages').hidden = !msgs;
+        for (const { key, li, button, text } of this.txRows) {
+            li.hidden = !seq?.dxCall && key !== 'tx6';
+            text.textContent = msgs?.[key] ?? '';
+            button.setAttribute('aria-pressed', String(!!msgs && key === qso.next?.key));
         }
+        this.renderSettingsSummary();
         this.renderHelp();
         this.renderTransmitting();
     }
@@ -255,7 +285,7 @@ export class TransmitPanel {
         $('tx-output-field').hidden = usb;
         $('tx-help').textContent = usb ? 'Transmit audio goes to the (tr)uSDX over the USB cable. Transmitting needs an amateur radio licence.' : this.testMode()
             ? `The simulated station ${PARTNER.call} receives your messages, calls CQ, and answers your CQ.`
-            : `Transmit audio goes to the audio output chosen above. PTT: ${this.radio.pttDescription}. Transmitting needs an amateur radio licence.`;
+            : `Audio output: ${$('tx-output').selectedOptions[0]?.textContent}. PTT: ${this.radio.pttDescription}. Transmitting needs an amateur radio licence.`;
     }
 
     /** What changes with time: the banner, and the line under Enable transmit. Called
@@ -267,7 +297,12 @@ export class TransmitPanel {
         const sending = !!tx && now >= tx.slotStart;
         const test = this.testMode();
         document.body.classList.toggle('transmitting', sending && !test); // red only when really on air
-        for (const li of $('tx-messages').children) li.classList.toggle('sending', sending && li.dataset.key === tx.key);
+        for (const { key, tag } of this.txRows) {
+            const state = sending && key === tx.key ? 'Sending' : key === qso.next?.key ? 'Next' : '';
+            if (tag.textContent === state) continue;
+            tag.textContent = state;
+            tag.classList.toggle('sending', state === 'Sending');
+        }
 
         // The banner has the only Halt TX, so it is there all the time that transmit is on. It stays
         // a little longer, so that a second press doesn't land on what is behind it.

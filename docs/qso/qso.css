@@ -172,6 +172,10 @@ button.quiet:hover:not(:disabled) { color: var(--text); text-decoration: underli
 .wf-tick.wf-tick-start::before { left: 0; }
 .wf-tick::before { content: ""; position: absolute; left: 50%; top: -4px; height: 4px; border-left: 1px solid var(--muted); }
 
+.ba-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; margin-bottom: 6px; }
+.ba-head h2 { margin: 0; }
+.band-activity .ba-filter { width: auto; font-size: 13px; }
+.band-activity .ba-filter label { flex: none; padding: 4px 10px; min-height: 32px; }
 .band-activity table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .band-activity th, .band-activity td { text-align: right; padding: 3px 8px; white-space: nowrap; width: 1%; }
 .band-activity .ba-msg { text-align: left; width: auto; white-space: normal; overflow-wrap: anywhere; }
@@ -239,7 +243,7 @@ button.quiet:hover:not(:disabled) { color: var(--text); text-decoration: underli
 body { padding-bottom: 76px; }
 html { scroll-padding-bottom: 76px; }
 .tx-banner {
-    position: fixed; z-index: 5; bottom: 8px; left: 8px; right: 8px; max-width: 1068px; margin: 0 auto;
+    position: fixed; z-index: 5; bottom: calc(8px + var(--keyboard, 0px)); left: 8px; right: 8px; max-width: 1068px; margin: 0 auto;
     box-shadow: 0 2px 12px rgb(0 0 0 / 0.3); display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
     background: var(--test-bg); border: 2px solid var(--test-edge); padding: 6px 10px; border-radius: 6px; font-size: 16px;
 }
@@ -284,14 +288,25 @@ button.halt { font-weight: 700; }
 .tx-enable.on::before { content: "● "; color: var(--on); }
 .qso-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
 .tx-messages { list-style: none; margin: 0 0 10px; padding: 0; border: 1px solid var(--line); border-radius: 6px; }
-.tx-messages li { display: flex; gap: 8px; align-items: center; padding: 6px 8px; cursor: pointer; font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+#tx-messages .caption { margin: 0 0 4px; }
 .tx-messages li + li { border-top: 1px solid var(--line); }
-.tx-messages li .tx-key { color: var(--muted); font: 600 12px system-ui, sans-serif; width: 2.4em; }
-.tx-messages li.next { background: var(--slot-bg); }
-.tx-messages li.next .tx-key { color: inherit; }
-.tx-messages li.next::after { content: "Next"; margin-left: auto; font: 600 11px system-ui, sans-serif; padding: 1px 6px; border-radius: 9px; background: var(--accent); color: var(--accent-text); }
-.tx-messages li.sending::after { content: "Sending"; background: var(--test-edge); color: var(--test-edge-text); }
-.transmitting .tx-messages li.sending::after { background: var(--on-air); color: #fff; }
+.tx-messages button {
+    display: flex; gap: 8px; align-items: center; width: 100%; padding: 6px 8px; min-height: 34px; text-align: left;
+    border: 0; border-radius: 5px; background: none; font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+.tx-messages button:hover { background: var(--slot-bg); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--muted); }
+.tx-messages button:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.tx-messages button[aria-pressed="true"] { background: var(--slot-bg); }
+.tx-messages .tx-key { color: var(--muted); font: 600 12px system-ui, sans-serif; width: 2.4em; }
+.tx-messages button[aria-pressed="true"] .tx-key { color: inherit; }
+@media (max-width: 640px) { .tx-messages button { min-height: 40px; } } /* easier to press */
+.tx-tag { margin-left: auto; font: 600 11px system-ui, sans-serif; padding: 1px 6px; border-radius: 9px; background: var(--accent); color: var(--accent-text); }
+.tx-tag:empty { display: none; }
+.tx-tag.sending { background: var(--test-edge); color: var(--test-edge-text); }
+.transmitting .tx-tag.sending { background: var(--on-air); color: #fff; }
+.tx-fold { border: 0; padding: 0; margin: 0; }
+.tx-fold summary { cursor: pointer; font-size: 14px; padding: 6px 0; }
+.tx-fold[open] summary { margin-bottom: 4px; }
 .tx-settings { display: grid; gap: 8px; }
 .tx-settings label { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 14px; }
 .tx-settings input[type="number"] { width: 6em; }

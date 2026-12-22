@@ -11,7 +11,7 @@ import { BandActivity, utcTime } from './band_activity.js';
 import { Transmitter, SOUND_CARD } from './tx.js';
 import { QsoController } from './qso_controller.js';
 import { RadioControl } from './radio/radio_control.js';
-import { $ } from './ui/dom.js';
+import { $, store } from './ui/dom.js';
 import { ReceivePanel } from './ui/receive_panel.js';
 import { RadioPanel, connectPtt } from './ui/radio_panel.js';
 import { TransmitPanel } from './ui/transmit_panel.js';
@@ -62,6 +62,11 @@ radio.addEventListener('change', () => receive.renderDialChoice());
 connectPtt({ transmitter, radio, testMode, halt: () => qso.halt(), onError });
 new LogPanel(logbook);
 logbook.addEventListener('change', () => bandActivity.render());
+for (const option of document.querySelectorAll('input[name="ba-filter"]')) {
+    option.checked = option.value === store.get('baFilter', 'all');
+    if (option.checked) bandActivity.setFilter(option.value);
+    option.addEventListener('change', () => { store.set('baFilter', option.value); bandActivity.setFilter(option.value); });
+}
 const clockDisplay = new ClockDisplay(clock);
 
 new StationPanel({ qso, onChange: (call) => { pipeline.setMyCall(call); bandActivity.setMyCall(call); } });

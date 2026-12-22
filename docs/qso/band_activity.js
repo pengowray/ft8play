@@ -43,11 +43,19 @@ export class BandActivity {
             onAnswer();
         });
         this.myCall = '';
-        this.slots = []; // newest first: { key, title, decodes, tbody }
+        this.filter = 'all';
+        this.slots = []; // newest first: { key, time, decodes, receivedSeconds, band, tbody }
     }
 
     setMyCall(call) {
         this.myCall = (call || '').trim().toUpperCase();
+        this.render();
+    }
+
+    /** Which messages to list: 'all', or 'mine' for CQs, messages to me and messages from me. */
+    setFilter(filter) {
+        this.filter = filter;
+        this.scroller.scrollTop = 0; // to the newest messages: the ones in view may have gone
         this.render();
     }
 
@@ -72,20 +80,15 @@ export class BandActivity {
                 .sort((a, b) => a.freqHz - b.freqHz);
             receivedSeconds += same.receivedSeconds;
         }
-        const time = start != null ? utcTime(start) : null;
-        const count = `${decodes.length} message${decodes.length === 1 ? '' : 's'}`;
-        let title = start != null ? `${time} UTC · ${count}` : `${label} · ${count}`;
-        // A slot heard only in part (receiving started or stopped during it) can't decode fully.
-        if (start != null && receivedSeconds != null && receivedSeconds < 13) {
-            title += ` · only ${receivedSeconds.toFixed(0)} s of this slot received`;
-        }
+        const time = start != null ? `${utcTime(start)} UTC` : label;
+        const live = start != null; // not from a file
         if (decodes.length && !this.hasSelected) this.help.hidden = false;
         if (same) {
-            Object.assign(same, { title, decodes, receivedSeconds });
+            Object.assign(same, { decodes, receivedSeconds });
             this.renderSlot(same);
             return;
         }
-        const s = { key: slot, title, decodes, receivedSeconds, band, tbody: document.createElement('tbody') };
+        const s = { key: slot, time, live, decodes, receivedSeconds, band, tbody: document.createElement('tbody') };
         this.slots.unshift(s);
         this.renderSlot(s);
         // Where the list scrolls in its own box (see qso.css), keep the messages in place if the
@@ -123,20 +126,31 @@ export class BandActivity {
         return { text, title, newOnBand };
     }
 
+    slotTitle(s, shown) {
+        const n = s.decodes.length;
+        const count = `${shown < n ? `${shown} of ` : ''}${n} message${n === 1 ? '' : 's'}${shown < n ? ' shown' : ''}`;
+        // A slot heard only in part (receiving started or stopped during it) can't decode fully.
+        const partly = s.live && s.receivedSeconds != null && s.receivedSeconds < 13;
+        return `${s.time} · ${count}${partly ? ` · only ${s.receivedSeconds.toFixed(0)} s of this slot received` : ''}`;
+    }
+
     renderSlot(s) {
+        const kindOf = (d) => (this.isOwn(d, s.key) ? 'own' : this.classify(d.text));
+        // The selected message stays, because Answer in the Transmit panel is for it.
+        const shown = this.filter === 'all' ? s.decodes : s.decodes.filter((d) => kindOf(d) || d === this.selected);
         const rows = [];
         const header = document.createElement('tr');
         header.className = 'ba-slot';
         const th = document.createElement('th');
         th.colSpan = 4;
         th.scope = 'rowgroup';
-        th.textContent = s.title;
+        th.textContent = this.slotTitle(s, shown.length);
         header.appendChild(th);
         rows.push(header);
 
-        for (const d of s.decodes) {
+        for (const d of shown) {
             const tr = document.createElement('tr');
-            const kind = this.isOwn(d, s.key) ? 'own' : this.classify(d.text);
+            const kind = kindOf(d);
             // Only for messages that the user may answer. Green is for a CQ that would be a new QSO.
             const worked = kind === 'cq' || kind === 'to-me' ? this.workedTag(d, s.band) : null;
             const label = { 'to-me': 'To you', cq: worked ? null : 'Calling CQ', own: 'Sent by you' }[kind];

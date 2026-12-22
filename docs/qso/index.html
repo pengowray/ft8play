@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content">
     <title>FT8 QSO</title>
     <link href="qso.css" rel="stylesheet">
 </head>
@@ -123,7 +123,13 @@
 
     <div class="columns">
     <section class="band-activity" aria-labelledby="ba-heading">
-        <h2 id="ba-heading">Band activity</h2>
+        <div class="ba-head">
+            <h2 id="ba-heading">Band activity</h2>
+            <div class="source ba-filter" role="radiogroup" aria-label="Messages shown">
+                <label><input type="radio" name="ba-filter" value="all" checked> All messages</label>
+                <label title="Show only CQs, messages to you and messages sent by you"><input type="radio" name="ba-filter" value="mine"> CQs and yours</label>
+            </div>
+        </div>
         <div class="ba-scroll">
         <table>
             <thead>
@@ -161,7 +167,12 @@
             <button type="button" id="stop-qso" hidden></button>
             <button type="button" id="answer" hidden></button>
         </div>
-        <ol id="tx-messages" class="tx-messages" aria-label="Messages for this QSO"></ol>
+        <div id="tx-messages" hidden>
+            <p id="tx-messages-label" class="caption">Choose the next message</p>
+            <ol class="tx-messages" aria-labelledby="tx-messages-label"></ol>
+        </div>
+        <details class="tx-fold">
+        <summary>Settings: <span id="tx-settings-summary"></span></summary>
         <div class="tx-settings">
             <label>TX frequency <span><input type="number" id="tx-freq" min="200" max="2950" step="10" value="1500"> Hz</span></label>
             <label>Transmit in <select id="tx-parity">
@@ -171,6 +182,7 @@
             <label id="tx-output-field">Audio output <select id="tx-output"><option value="">Default output</option></select></label>
             <label>Output level <span class="tx-level"><input type="range" id="tx-level" min="0" max="1" step="0.05" value="0.5"> <output id="tx-level-value" for="tx-level"></output></span></label>
         </div>
+        </details>
         <p id="tx-help" class="help"></p>
     </section>
     </div>
