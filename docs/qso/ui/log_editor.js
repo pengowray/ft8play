@@ -11,7 +11,7 @@ const TEXT = {
     unknown: 'Unknown',
     bandOnly: (band) => `${bandLabel(band)} (frequency unknown)`,
 };
-const GRID = /^[A-R]{2}\d{2}([A-X]{2})?$/i;
+const GRID = /^[A-R]{2}\d{2}([A-X]{2}(\d{2})?)?$/i;
 const CALL = /^(?=.*\d)(?=.*[A-Z])[A-Z\d/]{3,}$/i;
 
 /**
@@ -39,7 +39,12 @@ export class LogEditor {
         this.call = $('edit-call');
         this.grid = $('edit-grid');
         this.start = $('edit-start');
-        const check = (input, ok, hint) => input.addEventListener('input', () => input.setCustomValidity(ok(input.value.trim()) ? '' : hint));
+        // An unchanged value is always allowed: an imported call or grid may not pass these checks,
+        // and the rest of that QSO must still be editable.
+        const check = (input, ok, hint) => input.addEventListener('input', () => {
+            const unchanged = input.value === input.defaultValue;
+            input.setCustomValidity(unchanged || ok(input.value.trim()) ? '' : hint);
+        });
         check(this.call, (v) => CALL.test(v), TEXT.callHint);
         check(this.grid, (v) => !v || GRID.test(v), TEXT.gridHint);
         check(this.start, (v) => fromInput(v) != null, TEXT.startHint);
@@ -51,10 +56,13 @@ export class LogEditor {
 
     open(entry) {
         this.entry = entry;
-        this.call.value = entry.dxCall;
-        this.grid.value = entry.dxGrid ?? '';
-        this.start.value = toInput(entry.startTime ?? entry.endTime);
-        for (const input of [this.call, this.grid, this.start]) input.dispatchEvent(new Event('input'));
+        this.call.defaultValue = entry.dxCall;
+        this.grid.defaultValue = entry.dxGrid ?? '';
+        this.start.defaultValue = toInput(entry.startTime ?? entry.endTime);
+        for (const input of [this.call, this.grid, this.start]) {
+            input.value = input.defaultValue;
+            input.dispatchEvent(new Event('input'));
+        }
         $('edit-sent').value = entry.sentReport ?? '';
         $('edit-rcvd').value = entry.rcvdReport ?? '';
         $('edit-dial').replaceChildren(...dialOptions(entry.dialHz, entry.band ? TEXT.bandOnly(entry.band) : TEXT.unknown));

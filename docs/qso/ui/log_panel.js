@@ -27,6 +27,9 @@ const TEXT = {
     importUndone: (n) => (n === 1 ? 'Removed the imported QSO.' : `Removed the ${n} imported QSOs.`),
     importEmpty: (file) => `No QSOs found in ${file}. Choose an ADIF file (.adi or .adif).`,
     importError: (reason) => `No QSOs imported: the browser could not save the log. Browser error: ${reason}`,
+    undo: 'Undo',
+    undoImport: (n) => `Undo import of ${qsos(n)}`,
+    undoDelete: (call) => `Undo delete of ${call}`,
     deleted: (call) => `Deleted the QSO with ${call}.`,
     restored: (call) => `Restored the QSO with ${call}.`,
     deleteError: (reason) => `QSO not deleted: the browser could not save the log. Browser error: ${reason}`,
@@ -65,7 +68,7 @@ export class LogPanel {
     constructor(logbook) {
         this.logbook = logbook;
         this.showAll = false;
-        this.undo = null; // () => message, for the Undo button
+        this.undo = null; // {run, label} of the last delete or import, for the Undo button
         this.editor = new LogEditor({ logbook, onDelete: (entry) => this.deleteOne(entry) });
         logbook.addEventListener('change', () => this.render());
         $('log-import').addEventListener('click', () => $('log-import-file').click());
@@ -74,7 +77,7 @@ export class LogPanel {
             e.target.value = '';
             if (file) this.importFile(file.name, await file.arrayBuffer());
         });
-        $('log-undo').addEventListener('click', () => this.undo?.());
+        $('log-undo').addEventListener('click', () => this.undo?.run());
         $('log-show-all').addEventListener('click', () => { this.showAll = true; this.render(); });
         $('log-download').addEventListener('click', () => this.download());
         $('log-delete').addEventListener('click', () => {
@@ -84,8 +87,13 @@ export class LogPanel {
         this.render();
     }
 
-    /** A line above the table, with an Undo button if undo is given. */
+    /**
+     * A line above the table, with an Undo button if undo is given.
+     * After an import that added nothing, the earlier change can still be undone: pass
+     * undo: this.undo, and the button says what it undoes.
+     */
     showMessage(text, { undo = null, error = false } = {}) {
+        $('log-undo').textContent = undo && undo === this.undo ? undo.label : TEXT.undo;
         this.undo = undo;
         const line = $('log-message');
         line.hidden = !text;
@@ -103,9 +111,12 @@ export class LogPanel {
 
     deleteOne(entry) {
         const reason = this.logbook.remove([entry.id]);
-        if (reason) { this.showMessage(TEXT.deleteError(reason), { error: true }); return; }
+        if (reason) { this.showMessage(TEXT.deleteError(reason), { undo: this.undo, error: true }); return; }
         this.showMessage(TEXT.deleted(entry.dxCall), {
-            undo: () => this.runUndo(() => this.logbook.restore(entry), TEXT.restored(entry.dxCall)),
+            undo: {
+                label: TEXT.undoDelete(entry.dxCall),
+                run: () => this.runUndo(() => this.logbook.restore(entry), TEXT.restored(entry.dxCall)),
+            },
         });
     }
 
@@ -113,11 +124,14 @@ export class LogPanel {
     importFile(name, data) {
         // One character per byte, since ADIF field lengths are in bytes.
         const { entries, records, otherModes, incomplete } = parseAdif(new TextDecoder('windows-1252').decode(data));
-        if (!records) { this.showMessage(TEXT.importEmpty(name), { error: true }); return; }
+        if (!records) { this.showMessage(TEXT.importEmpty(name), { undo: this.undo, error: true }); return; }
         const { ids, duplicates, error } = this.logbook.importEntries(entries);
-        if (error) { this.showMessage(TEXT.importError(error), { error: true }); return; }
+        if (error) { this.showMessage(TEXT.importError(error), { undo: this.undo, error: true }); return; }
         this.showMessage(TEXT.imported(ids.length, { duplicates, otherModes, incomplete }), {
-            undo: ids.length ? () => this.runUndo(() => this.logbook.remove(ids), TEXT.importUndone(ids.length)) : null,
+            undo: ids.length ? {
+                label: TEXT.undoImport(ids.length),
+                run: () => this.runUndo(() => this.logbook.remove(ids), TEXT.importUndone(ids.length)),
+            } : this.undo,
         });
     }
 
@@ -142,6 +156,7 @@ export class LogPanel {
         $('log-show-all').hidden = shown.length === entries.length;
         $('log-show-all').textContent = TEXT.showAll(entries.length);
         $('log-empty').hidden = entries.length > 0;
+        $('log-table').hidden = entries.length === 0;
         $('log-test-note').hidden = logbook.testEntries.length === 0;
         $('log-count').textContent = entries.length ? TEXT.count(saved, logbook.testEntries.length) : '';
         $('log-download').disabled = saved === 0;
@@ -158,8 +173,9 @@ export class LogPanel {
         // The grid has its own column, or on a phone goes under the callsign (see qso.css).
         const grid = q.dxGrid ?? '';
         const call = cell('', 'call');
-        // On a phone a long callsign may wrap after a "/", e.g. VP2E/G4ABC/P.
-        q.dxCall.split(/(?<=\/)/).forEach((part, i) => call.append(...(i ? [document.createElement('wbr')] : []), part));
+        // On a phone a callsign of 10 or more characters may wrap after a "/", e.g. VP2E/G4ABC/P.
+        const parts = q.dxCall.length < 10 ? [q.dxCall] : q.dxCall.split(/(?<=\/)/);
+        parts.forEach((part, i) => call.append(...(i ? [document.createElement('wbr')] : []), part));
         call.append(Object.assign(document.createElement('span'), { className: 'grid-under-call', textContent: grid }));
         tr.append(call, cell(grid, 'grid-column'), cell(q.sentReport ?? ''), cell(q.rcvdReport ?? ''));
         let td = document.createElement('td');

@@ -203,8 +203,8 @@ button.quiet:hover:not(:disabled) { color: var(--text); text-decoration: underli
     background: #b42318; color: #fff; padding: 8px 12px; border-radius: 6px; font-size: 16px;
 }
 .tx-banner strong { text-transform: uppercase; letter-spacing: 0.05em; }
-/* Halt TX always works, but is solid red only during a transmission. */
-button.halt { color: var(--error); font-weight: 700; }
+/* Halt TX always works, but is red only during a transmission. */
+button.halt { font-weight: 700; }
 .transmitting button.halt { background: #b42318; color: #fff; border-color: #b42318; }
 .transmitting .tx-banner button.halt { background: #fff; color: #b42318; border-color: #fff; }
 .columns { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 12px; align-items: start; }
@@ -267,10 +267,12 @@ button.icon:hover { color: var(--text); border-color: var(--line); }
     /* The grid goes under the callsign, and Edit stays visible when the table scrolls. */
     .log .grid-column { display: none; }
     .log .grid-under-call { display: block; color: var(--muted); }
-    .log th, .log td { padding: 3px 5px; }
+    .log table { font-size: 13px; }
+    .log th, .log td { padding: 3px 4px; }
+    .log th:first-child, .log td:first-child { padding-left: 0; }
     .log td.call { white-space: normal; }
     .log th:last-child, .log td:last-child { position: sticky; right: 0; background: var(--panel); padding-inline: 0; }
-    .log button.icon { padding: 10px; }
+    .log button.icon { padding: 10px 6px; }
 }
 
 /* Radio control */
