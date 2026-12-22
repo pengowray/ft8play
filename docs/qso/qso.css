@@ -204,10 +204,11 @@ button.quiet:hover:not(:disabled) { color: var(--text); text-decoration: underli
     flex-basis: 100%; display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
     background: #b42318; color: #fff; padding: 8px 12px; border-radius: 6px; font-size: 16px;
 }
+.tx-banner { font-variant-numeric: tabular-nums; }
 .tx-banner strong { text-transform: uppercase; letter-spacing: 0.05em; }
 /* Halt TX always works. It is grey while there is nothing to stop, and red during a transmission. */
 button.halt { font-weight: 700; }
-.tx-idle button.halt { color: var(--muted); font-weight: 400; }
+.tx-idle button.halt { color: var(--muted); } /* same weight, so that its width doesn't change */
 .transmitting button.halt { background: #b42318; color: #fff; border-color: #b42318; }
 .transmitting .tx-banner button.halt { background: #fff; color: #b42318; border-color: #fff; }
 .columns { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 12px; align-items: start; }
@@ -237,6 +238,7 @@ button.halt { font-weight: 700; }
 .tx-messages li + li { border-top: 1px solid var(--line); }
 .tx-messages li .tx-key { color: var(--muted); font: 600 12px system-ui, sans-serif; width: 2.4em; }
 .tx-messages li.next { background: var(--to-me-bg); }
+.tx-messages li.next .tx-key { color: inherit; }
 .tx-messages li.next::after { content: "Next"; margin-left: auto; font: 600 11px system-ui, sans-serif; padding: 1px 6px; border-radius: 9px; background: var(--to-me-edge); color: #000; }
 .tx-messages li.sending::after { content: "Sending"; background: #b42318; color: #fff; }
 .tx-settings { display: grid; gap: 8px; }

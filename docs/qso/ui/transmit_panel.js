@@ -12,14 +12,15 @@ import { $, store } from './dom.js';
 const TX_FREQ_MIN_HZ = 200;
 const TX_FREQ_MAX_HZ = 2950;
 
-// Short enough for one line, or the buttons below move when the state changes.
+// Short enough for one line with a callsign of up to 8 characters, or the buttons below move when
+// the state changes.
 const STATE_TEXT = {
     [STATE.IDLE]: () => 'Not in a QSO',
     [STATE.CQ]: () => 'Calling CQ, waiting for a reply',
     [STATE.CALLING]: (s) => `Calling ${s.dxCall}, waiting for a report`,
-    [STATE.REPORT_SENT]: (s) => `In QSO with ${s.dxCall} · report ${s.sentReport} sent`,
-    [STATE.ROGER_SENT]: (s) => `In QSO with ${s.dxCall} · report ${s.rcvdReport} received`,
-    [STATE.SIGNING_OFF]: (s) => `In QSO with ${s.dxCall} · signing off`,
+    [STATE.REPORT_SENT]: (s) => `QSO with ${s.dxCall} · report ${s.sentReport} sent`,
+    [STATE.ROGER_SENT]: (s) => `QSO with ${s.dxCall} · report ${s.rcvdReport} received`,
+    [STATE.SIGNING_OFF]: (s) => `QSO with ${s.dxCall} · signing off`,
     [STATE.DONE]: (s) => `QSO with ${s.dxCall} complete and logged`,
 };
 
@@ -160,6 +161,7 @@ export class TransmitPanel {
         const seq = qso.seq;
         if (qso.state === STATE.DONE && this.selectedDecode && this.selectedDecode === this.answered) {
             this.selectedDecode = null; // don't offer to answer the station just worked
+            this.answered = null;       // but it can be selected again
             this.onDeselect();
         }
         let state = STATE_TEXT[qso.state](seq ?? {});
@@ -234,7 +236,7 @@ export class TransmitPanel {
         document.body.classList.toggle('transmitting', !!on);
         if (on) {
             const left = Math.max(0, (tx.audioEnd - now) / 1000);
-            $('tx-banner-text').textContent = `${tx.sent} · ${tx.freqHz} Hz · ${left.toFixed(0)} s left`;
+            $('tx-banner-text').textContent = `${tx.sent} · ${tx.freqHz} Hz · ${left.toFixed(0).padStart(2, '\u2007')} s left`; // a digit-wide space, so Halt TX doesn't move
         }
 
         // The Halt TX beside Enable transmit is quiet while there is nothing to stop. It still works.
