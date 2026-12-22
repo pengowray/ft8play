@@ -170,6 +170,10 @@ export class TransmitPanel {
             // Nothing is being sent, so don't say "calling".
             if (qso.state === STATE.CQ) state = 'CQ ready to send';
             if (qso.state === STATE.CALLING) state = `Call to ${seq.dxCall} ready to send`;
+            // The other station repeated its last message, so it didn't receive the sign-off.
+            if (qso.state === STATE.SIGNING_OFF && seq.completed?.dxCall === seq.dxCall) {
+                state = `${qso.next.text.split(' ').at(-1)} to ${seq.dxCall} ready to send again`;
+            }
         }
         $('qso-state').textContent = state;
 
@@ -220,9 +224,10 @@ export class TransmitPanel {
 
     renderHelp() {
         const usb = !!this.radio.stream && !this.testMode();
+        $('tx-test-note').hidden = !this.testMode();
         $('tx-output-field').hidden = usb;
         $('tx-help').textContent = usb ? 'Transmit audio goes to the (tr)uSDX over the USB cable. Transmitting needs an amateur radio licence.' : this.testMode()
-            ? `Test mode: no audio is played and the radio is not keyed. The simulated station ${PARTNER.call} receives your messages, calls CQ, and answers your CQ.`
+            ? `The simulated station ${PARTNER.call} receives your messages, calls CQ, and answers your CQ.`
             : `Transmit audio goes to the audio output chosen above. PTT: ${this.radio.pttDescription}. Transmitting needs an amateur radio licence.`;
     }
 
@@ -233,10 +238,13 @@ export class TransmitPanel {
         const now = this.clock.now();
         const on = tx && now >= tx.slotStart;
         $('tx-banner').hidden = !on;
-        document.body.classList.toggle('transmitting', !!on);
+        // Red only when really on air.
+        const test = this.testMode();
+        document.body.classList.toggle('transmitting', !!on && !test);
         if (on) {
+            $('tx-banner-label').textContent = test ? 'Test mode: sending' : 'Transmitting';
             const left = Math.max(0, (tx.audioEnd - now) / 1000);
-            $('tx-banner-text').textContent = `${tx.sent} · ${tx.freqHz} Hz · ${left.toFixed(0).padStart(2, '\u2007')} s left`; // a digit-wide space, so Halt TX doesn't move
+            $('tx-banner-text').textContent = `${tx.sent} · ${tx.freqHz} Hz · ${left.toFixed(0).padStart(2, '\u2007')}\u00a0s\u00a0left`; // a digit-wide space, so Halt TX doesn't move
         }
 
         // The Halt TX beside Enable transmit is quiet while there is nothing to stop. It still works.

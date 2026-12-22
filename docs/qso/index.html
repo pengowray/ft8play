@@ -22,7 +22,7 @@
             </div>
             <span id="slot-label" class="slot-label" title="Even slots start at :00 and :30 past the minute, odd slots at :15 and :45."></span>
         </div>
-        <button type="button" id="clock-offset" class="clock-offset" popovertarget="clock-popover" title="Change the clock correction (automatic or manual)"></button>
+        <button type="button" id="clock-offset" class="clock-offset" popovertarget="clock-popover" title="Set the clock correction to automatic (from decoded messages) or manual, because FT8 needs the time right to about 0.5 s."></button>
         <div id="clock-popover" class="clock-popover" popover aria-labelledby="clock-popover-heading">
             <h2 id="clock-popover-heading">Clock correction</h2>
             <div class="clock-choice">
@@ -41,7 +41,7 @@
         </div>
     </div>
     <div id="tx-banner" class="tx-banner" role="status" hidden>
-        <strong>Transmitting</strong> <span id="tx-banner-text"></span>
+        <strong id="tx-banner-label"></strong> <span id="tx-banner-text"></span>
         <button type="button" class="halt" data-halt>Halt TX</button>
     </div>
 </header>
@@ -141,6 +141,7 @@
 
     <section class="qso" aria-labelledby="qso-heading">
         <h2 id="qso-heading">Transmit</h2>
+        <p id="tx-test-note" class="tx-test-note" hidden>Test mode: the radio is not keyed and no audio is played.</p>
         <div class="station-fields">
             <label>My call <input id="my-call" autocomplete="off" spellcheck="false" placeholder="e.g. K1ABC"></label>
             <label>My grid <input id="my-grid" autocomplete="off" spellcheck="false" placeholder="e.g. FN42"></label>

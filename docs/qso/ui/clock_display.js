@@ -2,16 +2,14 @@
 // the clock correction, which opens a popover to choose automatic or manual correction.
 // A manual correction is remembered in this browser; automatic correction starts from 0.
 
-import { OFFSET_SOURCE } from '../slot_clock.js';
 import { utcTime } from '../band_activity.js';
 import { $, store } from './dom.js';
 
 const signed = (s) => `${s >= 0 ? '+' : '−'}${Math.abs(s).toFixed(2)} s`;
 
 const TEXT = {
-    none: 'Clock: computer time',
-    auto: (s) => `Clock: computer time ${signed(s)} (auto)`,
-    manual: (s) => s === 0 ? 'Clock: computer time (manual)' : `Clock: computer time ${signed(s)} (manual)`,
+    none: 'Clock correction: none',
+    correction: (s) => `Clock correction: ${signed(s)}`,
     autoNow: (s) => `Current correction: ${signed(s)}`,
 };
 
@@ -83,9 +81,7 @@ export class ClockDisplay {
         this.bar.setAttribute('aria-valuenow', into.toFixed(0));
         $('slot-label').textContent = `${clock.isEvenSlot(clock.slotIndex(now)) ? 'Even' : 'Odd'} slot · ${into.toFixed(1)} of ${clock.mode.slotSeconds} s`;
         const offset = clock.offsetMs / 1000;
-        const text = clock.offsetSource === OFFSET_SOURCE.MANUAL ? TEXT.manual(offset)
-            : clock.offsetSource === OFFSET_SOURCE.DECODES ? TEXT.auto(offset)
-            : TEXT.none;
+        const text = offset === 0 ? TEXT.none : TEXT.correction(offset);
         const button = $('clock-offset');
         if (button.textContent !== text) button.textContent = text;
         if ($('clock-popover').matches(':popover-open')) this.renderCorrection();
