@@ -269,6 +269,7 @@ export class TransmitPanel {
         // they are for the station already worked. Tx1 to Tx5 need the other station's callsign.
         const msgs = seq && (qso.state !== STATE.DONE || qso.next) ? seq.messages() : null;
         $('tx-messages').hidden = !msgs;
+        $('tx-messages-label').hidden = !seq?.dxCall; // only Tx6 is listed: nothing to choose
         for (const { key, li, button, text } of this.txRows) {
             li.hidden = !seq?.dxCall && key !== 'tx6';
             text.textContent = msgs?.[key] ?? '';

@@ -289,7 +289,7 @@ button.halt { font-weight: 700; }
 .qso-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
 .tx-messages { list-style: none; margin: 0 0 10px; padding: 0; border: 1px solid var(--line); border-radius: 6px; }
 #tx-messages .caption { margin: 0 0 4px; }
-.tx-messages li + li { border-top: 1px solid var(--line); }
+.tx-messages li:not([hidden]) + li { border-top: 1px solid var(--line); }
 .tx-messages button {
     display: flex; gap: 8px; align-items: center; width: 100%; padding: 6px 8px; min-height: 34px; text-align: left;
     border: 0; border-radius: 5px; background: none; font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
