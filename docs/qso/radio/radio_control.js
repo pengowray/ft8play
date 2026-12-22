@@ -21,7 +21,7 @@ const TEXT = {
     portBusy: 'Could not open the serial port. Close other programs that may be using the port, such as WSJT-X or a (tr)uSDX driver, then try again.',
     lost: 'USB connection to the radio lost. Check that the cable is plugged in and the radio is on, then connect again.',
     noAnswer: 'The (tr)uSDX did not answer or sent no audio. Check that you chose the right serial port and that the radio has firmware 2.00u or later.',
-    silent: 'The (tr)uSDX stopped sending audio, and restarting the audio failed. Turn the radio off and on now: it may have crashed, and in rare cases it may be stuck transmitting.',
+    silent: 'Turn the (tr)uSDX off and on now: it may be stuck transmitting. The radio stopped sending audio, and restarting the audio failed.',
     txRejected: 'Transmission stopped: the (tr)uSDX rejected the transmit audio. Try again, and if the error repeats, turn the radio off and on.',
 };
 
