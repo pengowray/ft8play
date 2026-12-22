@@ -1,6 +1,6 @@
 // Transmit panel: QSO state, Call CQ / Answer / Stop, the six standard messages, transmit
-// settings (frequency, even or odd slots, audio output, level), and the banner in the header, which
-// has Halt TX.
+// settings (frequency, even or odd slots, audio output, level), and the banner at the bottom of
+// the window, which has Halt TX.
 
 import { SOUND_CARD } from '../tx.js';
 import { STATE } from '../sequencer.js';
@@ -9,7 +9,7 @@ import { parseMessageParts } from '../../ft8_parts.js';
 import { utcTime } from '../band_activity.js';
 import { $, store } from './dom.js';
 
-const BANNER_AFTER_MS = 2000; // the header's banner stays this long after transmit is turned off
+const BANNER_AFTER_MS = 2000; // the banner stays this long after transmit is turned off
 const TX_FREQ_MIN_HZ = 200;
 const TX_FREQ_MAX_HZ = 2950;
 
@@ -142,7 +142,7 @@ export class TransmitPanel {
         document.addEventListener('keydown', (e) => {
             if (e.key !== 'Escape') return;
             // Escape also closes an open dialog or popover. Then it halts only if a transmission is
-            // on or about to start: a dialog blocks the Halt TX buttons, so Escape has to work.
+            // on or about to start: a dialog blocks the Halt TX button, so Escape has to work.
             const closesSomething = document.querySelector('dialog[open], :popover-open');
             if (transmitter.current || (qso.enabled && !closesSomething)) this.halt();
         });
@@ -258,7 +258,7 @@ export class TransmitPanel {
             : `Transmit audio goes to the audio output chosen above. PTT: ${this.radio.pttDescription}. Transmitting needs an amateur radio licence.`;
     }
 
-    /** What changes with time: the banner in the header, and the line under Enable transmit. Called
+    /** What changes with time: the banner, and the line under Enable transmit. Called
         about 10 times a second. */
     renderTransmitting() {
         const { qso } = this;
@@ -288,10 +288,10 @@ export class TransmitPanel {
                 ? `${Math.max(0, (tx.audioEnd - now) / 1000).toFixed(0).padStart(2, '\u2007')}\u00a0s\u00a0left` : '';
         }
 
-        // Why nothing is sent. Empty while transmit is on: see the banner.
+        // Why nothing is sent, or how to stop.
         const blocker = qso.enabled ? null : qso.blocker();
         const status = blocker ? `missing ${blocker}`
-            : qso.enabled ? ''
+            : qso.enabled ? 'To stop, press Halt TX.'
             : qso.next ? 'Transmit is off' : 'Transmit is off: no message to send';
         if (status === this.status) return; // so that the link isn't replaced while it is being pressed
         this.status = status;

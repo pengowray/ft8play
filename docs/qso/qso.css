@@ -186,11 +186,12 @@ button.quiet:hover:not(:disabled) { color: var(--text); text-decoration: underli
 .ba-own .ba-tag { background: none; color: var(--muted); padding: 1px 0; }
 .ba-cq .ba-tag { background: none; color: var(--cq-text); padding: 1px 0; }
 .ba-msg .ba-tag.ba-worked { background: none; color: var(--muted); padding: 1px 0; }
+.ba-msg .ba-tag.ba-new-band { background: none; color: var(--cq-text); padding: 1px 0; }
 .ba-empty { color: var(--muted); }
 .band-activity tbody tr:not(.ba-slot, .ba-answer):hover { outline: 1px solid var(--line); outline-offset: -1px; }
 
 .station-line { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; margin: 0 0 8px; font-size: 14px; }
-.station-fields { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; align-items: end; }
+.station-fields { display: grid; grid-template-columns: 1.4fr 1fr auto; gap: 8px; align-items: end; }
 .station-help { margin: 4px 0 12px; }
 .station-fields label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
 .station-fields input { text-transform: uppercase; width: 100%; }
@@ -208,7 +209,6 @@ button.quiet:hover:not(:disabled) { color: var(--text); text-decoration: underli
     .top .slot { flex: 1 1 180px; }
     .top .slot-label { white-space: nowrap; min-width: 10.5em; }
     .top h1 { font-size: 18px; }
-    .top .tx-banner { order: 3; }
     .top .clock-offset { margin-left: auto; padding: 4px; white-space: nowrap; }
     .slot-bar { width: auto; flex: 1; }
     .waterfall canvas { height: 200px; }
@@ -234,8 +234,13 @@ button.quiet:hover:not(:disabled) { color: var(--text); text-decoration: underli
 }
 
 /* Transmit */
+/* At the bottom of the window, over the page: in the header it moved everything below it, under the
+   user's finger, each time it appeared or went. The page has room for it at its end. */
+body { padding-bottom: 76px; }
+html { scroll-padding-bottom: 76px; }
 .tx-banner {
-    flex-basis: 100%; display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+    position: fixed; z-index: 5; bottom: 8px; left: 8px; right: 8px; max-width: 1068px; margin: 0 auto;
+    box-shadow: 0 2px 12px rgb(0 0 0 / 0.3); display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
     background: var(--test-bg); border: 2px solid var(--test-edge); padding: 6px 10px; border-radius: 6px; font-size: 16px;
 }
 /* Red only on air. In test mode (above) nothing is transmitted. */

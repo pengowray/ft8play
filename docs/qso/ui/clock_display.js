@@ -62,7 +62,7 @@ export class ClockDisplay {
     }
 
     /** Popovers open in the middle of the screen. Place this one under the header, in line with the
-        clock button, so that it never covers Halt TX in the header's banner. */
+        clock button. */
     placePopover() {
         const { style } = $('clock-popover');
         const width = document.documentElement.clientWidth; // without the scrollbar
@@ -92,7 +92,7 @@ export class ClockDisplay {
         const button = $('clock-offset');
         if (button.textContent !== text) button.textContent = text;
         if ($('clock-popover').matches(':popover-open')) {
-            this.placePopover(); // the banner may have appeared or gone
+            this.placePopover(); // the header may have changed height
             this.renderCorrection();
         }
     }

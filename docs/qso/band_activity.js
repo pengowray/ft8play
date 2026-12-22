@@ -109,17 +109,18 @@ export class BandActivity {
         return '';
     }
 
-    /** For a station that is in the log: what the tag says, and whether it was worked on this band. */
+    /** For a station that is in the log: what the tag says, and whether it is new on the band received. */
     workedTag(d, band) {
         const from = parseMessageParts(d.bits, d.text)?.from?.text?.replace(/[<>]/g, '');
         const log = from ? this.worked(from) : null;
         if (!log) return null;
         const { bands, anyBandUnknown, last } = log;
-        const text = !bands.length ? 'Worked before' : bands.length > 2 ? `Worked: ${bands.length} bands` : `Worked: ${bands.join(', ')}`;
+        const newOnBand = !!band && !anyBandUnknown && !bands.includes(band);
+        const text = newOnBand ? `New on ${band}` : !bands.length ? 'Worked before' : bands.length > 2 ? `Worked: ${bands.length} bands` : `Worked: ${bands.join(', ')}`;
         const date = new Date(last).toISOString().slice(0, 10);
         const where = bands.length ? `Worked on ${bands.join(', ')}` : 'Band not recorded';
         const title = `${where}. Last QSO: ${date}`;
-        return { text, title, sameBand: !band || anyBandUnknown || bands.includes(band) };
+        return { text, title, newOnBand };
     }
 
     renderSlot(s) {
@@ -139,7 +140,7 @@ export class BandActivity {
             // Only for messages that the user may answer. Green is for a CQ that would be a new QSO.
             const worked = kind === 'cq' || kind === 'to-me' ? this.workedTag(d, s.band) : null;
             const label = { 'to-me': 'To you', cq: worked ? null : 'Calling CQ', own: 'Sent by you' }[kind];
-            if (kind && !(kind === 'cq' && worked?.sameBand)) tr.className = `ba-${kind}`;
+            if (kind && !(kind === 'cq' && worked && !worked.newOnBand)) tr.className = `ba-${kind}`;
             const cells = [
                 d.snr == null ? '' : String(Math.round(d.snr)),
                 d.dt.toFixed(1).replace(/^-0\.0$/, '0.0'),
@@ -153,7 +154,7 @@ export class BandActivity {
                     td.className = 'ba-msg';
                     const tags = [];
                     if (label) tags.push({ className: 'ba-tag', textContent: label });
-                    if (worked) tags.push({ className: 'ba-tag ba-worked', textContent: worked.text, title: worked.title });
+                    if (worked) tags.push({ className: `ba-tag ${worked.newOnBand ? 'ba-new-band' : 'ba-worked'}`, textContent: worked.text, title: worked.title });
                     // A tag that doesn't fit wraps by itself.
                     for (const t of tags) td.append(document.createElement('wbr'), Object.assign(document.createElement('span'), t));
                 }
