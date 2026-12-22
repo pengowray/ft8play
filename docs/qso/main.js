@@ -108,7 +108,8 @@ receive.addEventListener('change', () => { chooseTxOutput(); transmit.render(); 
 chooseTxOutput();
 transmit.render();
 radio.addEventListener('change', chooseTxOutput);
-transmitter.addLoopback((tx) => { if (receive.testMode) receive.source?.hear(tx); });
+// Only Test signals has a station that answers; a simulated RTL-SDR doesn't.
+transmitter.addLoopback((tx) => { if (receive.testMode) receive.source?.hear?.(tx); });
 
 // ---- Log ----
 qso.addEventListener('logged', (e) => {

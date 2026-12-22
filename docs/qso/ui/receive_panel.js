@@ -27,6 +27,7 @@ export class ReceivePanel extends EventTarget {
     constructor({ clock, pipeline, dial, radio, fakeRtl = false }) {
         super();
         const cat = () => !!radio.radio; // radio control reads and sets the radio's frequency
+        this.fakeRtl = fakeRtl;
         this.clock = clock;
         this.pipeline = pipeline;
         this.source = null;       // running live source
@@ -64,9 +65,11 @@ export class ReceivePanel extends EventTarget {
         });
     }
 
-    /** True while Test signals is chosen, also before receiving starts: nothing is really transmitted. */
+    /** True while Test signals or a simulated RTL-SDR is chosen, also before receiving starts: nothing
+        is really transmitted. */
     get testMode() {
-        return (this.kind ?? this.selectedKind) === 'test';
+        const kind = this.kind ?? this.selectedKind;
+        return kind === 'test' || (kind === 'rtlsdr' && this.fakeRtl);
     }
 
     /** True when decodes come from real signals, which can be used to correct the clock. */

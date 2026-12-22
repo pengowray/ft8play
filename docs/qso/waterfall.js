@@ -303,7 +303,7 @@ export class Waterfall {
         c.addEventListener('click', (e) => {
             if (!this.press || !this.geometry || e.detail > 1) return;
             before = this.txHz;
-            this.onPickFreq(Math.round(this.xToHz(this.press.x)));
+            this.onPickFreq(Math.round(this.xToHz(this.press.x) / 10) * 10); // the TX frequency field has 10 Hz steps
         });
         c.addEventListener('dblclick', () => {
             if (before != null) this.onPickFreq(before);
