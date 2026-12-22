@@ -1,15 +1,42 @@
-// Log panel: completed QSOs, newest first, with ADIF download and Delete log. The QSOs
+// Log panel: completed QSOs, newest first, with Edit for each, ADIF download and import, and
+// Delete all. Deleting one QSO and importing can be undone until the next change. The QSOs
 // themselves are kept by LogBook (saved in this browser; test-mode QSOs only until reload).
 
-import { bandName } from '../bands.js';
+import { parseAdif } from '../adif.js';
+import { bandLabel, bandName } from '../bands.js';
+import { LogEditor } from './log_editor.js';
 import { $, formatMHz } from './dom.js';
 
 const qsos = (n) => `${n} ${n === 1 ? 'QSO' : 'QSOs'}`;
+const ROWS = 100; // QSOs shown until "Show all" is pressed
+
+/** e.g. "Skipped 44 QSOs: 3 already in the log, 40 not FT8, 1 without a callsign or date." */
+function skippedText({ duplicates, otherModes, incomplete }) {
+    const reasons = [
+        [duplicates, 'already in the log', 'already in the log'],
+        [otherModes, 'not FT8', otherModes === 1 ? 'that is not FT8' : 'that are not FT8'],
+        [incomplete, 'without a callsign or date', 'without a callsign or date'],
+    ].filter(([n]) => n);
+    if (!reasons.length) return '';
+    if (reasons.length === 1) return ` Skipped ${qsos(reasons[0][0])} ${reasons[0][2]}.`;
+    return ` Skipped ${qsos(duplicates + otherModes + incomplete)}: ${reasons.map(([n, text]) => `${n} ${text}`).join(', ')}.`;
+}
+
 const TEXT = {
+    imported: (n, skipped) => `Imported ${qsos(n)}.${skippedText(skipped)}`,
+    importUndone: (n) => (n === 1 ? 'Removed the imported QSO.' : `Removed the ${n} imported QSOs.`),
+    importEmpty: (file) => `No QSOs found in ${file}. Choose an ADIF file (.adi or .adif).`,
+    importError: (reason) => `No QSOs imported: the browser could not save the log. Browser error: ${reason}`,
+    deleted: (call) => `Deleted the QSO with ${call}.`,
+    restored: (call) => `Restored the QSO with ${call}.`,
+    deleteError: (reason) => `QSO not deleted: the browser could not save the log. Browser error: ${reason}`,
+    undoError: (reason) => `Undo failed: the browser could not save the log. Browser error: ${reason}`,
+    edit: (call) => `Edit QSO with ${call}`,
+    showAll: (n) => `Show all (${n})`,
     count: (saved, test) => `${qsos(saved)} saved${test ? ` · ${test} test ${test === 1 ? 'QSO' : 'QSOs'}` : ''}`,
     testRow: 'Test mode',
     noDial: 'Unknown',
-    noDialTitle: 'This QSO has no band or frequency in the ADIF file. To record the band and frequency of later QSOs, choose the radio\'s frequency from the Dial frequency list at the top of the page, or connect Radio control (CAT).',
+    noDialTitle: 'This QSO has no band or frequency in the ADIF file. To add them, edit the QSO. To record the band and frequency of later QSOs, choose the radio\'s frequency from the Dial frequency list at the top of the page, or connect Radio control (CAT).',
     confirmDelete: (n) => `${n === 1 ? 'Delete 1 saved QSO' : `Delete all ${n} saved QSOs`} from this browser? This cannot be undone. To keep a copy, click Cancel and use Download ADIF first.`,
     saveError: (reason) => `The log could not be saved in this browser (${reason}). Download ADIF before you close or reload the page, to keep a copy of your QSOs.`,
 };
@@ -20,6 +47,8 @@ function utcDateTime(ms) {
     const d = new Date(ms);
     return [`${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`, `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`];
 }
+
+const EDIT_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3a2.8 2.8 0 0 1 4 4L7.5 20.5 2 22l1.5-5.5z"/><path d="m15 5 4 4"/></svg>';
 
 /** A cell made of parts that a narrow screen may put on separate lines, e.g. date and time. */
 function partsCell(parts) {
@@ -35,13 +64,61 @@ export class LogPanel {
     /** @param {import('../logbook.js').LogBook} logbook */
     constructor(logbook) {
         this.logbook = logbook;
+        this.showAll = false;
+        this.undo = null; // () => message, for the Undo button
+        this.editor = new LogEditor({ logbook, onDelete: (entry) => this.deleteOne(entry) });
         logbook.addEventListener('change', () => this.render());
+        $('log-import').addEventListener('click', () => $('log-import-file').click());
+        $('log-import-file').addEventListener('change', async (e) => {
+            const file = e.target.files?.[0];
+            e.target.value = '';
+            if (file) this.importFile(file.name, await file.arrayBuffer());
+        });
+        $('log-undo').addEventListener('click', () => this.undo?.());
+        $('log-show-all').addEventListener('click', () => { this.showAll = true; this.render(); });
         $('log-download').addEventListener('click', () => this.download());
         $('log-delete').addEventListener('click', () => {
             const n = logbook.saved.length;
-            if (n && confirm(TEXT.confirmDelete(n))) logbook.clear();
+            if (n && confirm(TEXT.confirmDelete(n))) { logbook.clear(); this.showMessage(''); }
         });
         this.render();
+    }
+
+    /** A line above the table, with an Undo button if undo is given. */
+    showMessage(text, { undo = null, error = false } = {}) {
+        this.undo = undo;
+        const line = $('log-message');
+        line.hidden = !text;
+        line.classList.toggle('panel-error', error);
+        line.querySelector('span').textContent = text;
+        $('log-undo').hidden = !undo;
+    }
+
+    /** Runs a change that undoes another, and says what it did. */
+    runUndo(change, done) {
+        const reason = change();
+        if (reason) this.showMessage(TEXT.undoError(reason), { undo: this.undo, error: true });
+        else this.showMessage(done);
+    }
+
+    deleteOne(entry) {
+        const reason = this.logbook.remove([entry.id]);
+        if (reason) { this.showMessage(TEXT.deleteError(reason), { error: true }); return; }
+        this.showMessage(TEXT.deleted(entry.dxCall), {
+            undo: () => this.runUndo(() => this.logbook.restore(entry), TEXT.restored(entry.dxCall)),
+        });
+    }
+
+    /** @param {string} name file name  @param {ArrayBuffer} data the file */
+    importFile(name, data) {
+        // One character per byte, since ADIF field lengths are in bytes.
+        const { entries, records, otherModes, incomplete } = parseAdif(new TextDecoder('windows-1252').decode(data));
+        if (!records) { this.showMessage(TEXT.importEmpty(name), { error: true }); return; }
+        const { ids, duplicates, error } = this.logbook.importEntries(entries);
+        if (error) { this.showMessage(TEXT.importError(error), { error: true }); return; }
+        this.showMessage(TEXT.imported(ids.length, { duplicates, otherModes, incomplete }), {
+            undo: ids.length ? () => this.runUndo(() => this.logbook.remove(ids), TEXT.importUndone(ids.length)) : null,
+        });
     }
 
     download() {
@@ -60,7 +137,10 @@ export class LogPanel {
         const { logbook } = this;
         const entries = logbook.entries;
         const saved = logbook.saved.length;
-        $('log-rows').replaceChildren(...entries.map((q) => this.row(q)));
+        const shown = this.showAll ? entries : entries.slice(0, ROWS);
+        $('log-rows').replaceChildren(...shown.map((q) => this.row(q)));
+        $('log-show-all').hidden = shown.length === entries.length;
+        $('log-show-all').textContent = TEXT.showAll(entries.length);
         $('log-empty').hidden = entries.length > 0;
         $('log-test-note').hidden = logbook.testEntries.length === 0;
         $('log-count').textContent = entries.length ? TEXT.count(saved, logbook.testEntries.length) : '';
@@ -74,21 +154,35 @@ export class LogPanel {
         const tr = document.createElement('tr');
         if (q.test) tr.className = 'log-test';
         tr.appendChild(partsCell(utcDateTime(q.startTime ?? q.endTime)));
-        for (const v of [q.dxCall, q.dxGrid ?? '', q.sentReport ?? '', q.rcvdReport ?? '']) {
-            const td = document.createElement('td');
-            td.textContent = v;
-            tr.appendChild(td);
-        }
+        const cell = (text, className = '') => Object.assign(document.createElement('td'), { textContent: text, className });
+        // The grid has its own column, or on a phone goes under the callsign (see qso.css).
+        const grid = q.dxGrid ?? '';
+        const call = cell('', 'call');
+        // On a phone a long callsign may wrap after a "/", e.g. VP2E/G4ABC/P.
+        q.dxCall.split(/(?<=\/)/).forEach((part, i) => call.append(...(i ? [document.createElement('wbr')] : []), part));
+        call.append(Object.assign(document.createElement('span'), { className: 'grid-under-call', textContent: grid }));
+        tr.append(call, cell(grid, 'grid-column'), cell(q.sentReport ?? ''), cell(q.rcvdReport ?? ''));
         let td = document.createElement('td');
         if (q.test) {
             td.textContent = TEXT.testRow;
         } else if (q.dialHz) {
             const band = bandName(q.dialHz);
             td = partsCell(band ? [`${band} ·`, formatMHz(q.dialHz)] : [formatMHz(q.dialHz)]);
+        } else if (q.band) {
+            td.textContent = bandLabel(q.band);
         } else {
             td.textContent = TEXT.noDial;
             td.className = 'missing';
             td.title = TEXT.noDialTitle;
+        }
+        tr.appendChild(td);
+
+        td = document.createElement('td');
+        if (!q.test) {
+            const edit = Object.assign(document.createElement('button'), { type: 'button', className: 'icon', title: TEXT.edit(q.dxCall), innerHTML: EDIT_ICON });
+            edit.setAttribute('aria-label', TEXT.edit(q.dxCall));
+            edit.addEventListener('click', () => this.editor.open(q));
+            td.append(edit);
         }
         tr.appendChild(td);
         return tr;

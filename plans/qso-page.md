@@ -19,7 +19,7 @@ Known limits:
 - Untested with real hardware: sound card input and output, RTL-SDR, CAT and PTT. Nothing has been transmitted on air.
 - Firefox sound card input is untested. If no audio arrives, check first whether Firefox runs the input AudioWorkletNode, which has no outputs and isn't connected to the destination (one fix: give it an output and connect it). Firefox and Safari have no WebUSB or Web Serial, so no RTL-SDR or radio control there.
 - The SNR scale matches synthetic signals; comparing with current WSJT-X on the same recording is still to do.
-- The log is kept in one browser only; there is no import, no editing of a logged QSO, and no upload to LoTW, QRZ or Club Log (download the ADIF file and upload it).
+- The log is kept in one browser only; there is no upload to LoTW, QRZ or Club Log (download the ADIF file and upload it). ADIF import adds FT8 QSOs only and skips other modes; ADIF fields the page doesn't use are dropped.
 - (tr)uSDX USB audio is untested with a real radio. Check first: that the radio is back in receive after every transmission (the W5PL driver's author saw it stay keyed when the audio was too fast), that a second receiver hears clean audio (try Output level at 30 % first), and the DT of received signals (the radio's own delay isn't known). Also check that the radio stops transmitting when the page or the browser is closed during a transmission. The sources disagree on three points, so if something fails, try the other way:
   - `US` after `TX0;`: sent here, as in the spec and the W5PL driver; jasiek's bridge leaves it out.
   - After a transmission: `RX;` then `UA2;` here, as in the W5PL driver; jasiek's bridge always turns streaming off and on again (here only if no audio comes back).

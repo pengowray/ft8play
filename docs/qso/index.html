@@ -174,21 +174,45 @@
             <span id="log-count" class="log-count"></span>
             <span class="log-actions">
                 <button type="button" id="log-download" title="Download all saved QSOs as an ADIF file (.adi). QSOs made in test mode are not included.">Download ADIF</button>
+                <button type="button" id="log-import" title="Add the FT8 QSOs in an ADIF file to this log">Import ADIF…</button>
+                <input id="log-import-file" type="file" accept=".adi,.adif" hidden>
                 <button type="button" id="log-delete" class="quiet">Delete all QSOs…</button>
             </span>
         </div>
         <p id="log-error" class="log-error" role="alert" hidden></p>
+        <p id="log-message" class="log-message" role="status" hidden><span></span> <button type="button" id="log-undo">Undo</button></p>
         <div class="log-scroll">
         <table>
-            <thead><tr><th scope="col">Start (UTC)</th><th scope="col">Call</th><th scope="col">Grid</th><th scope="col">Sent</th><th scope="col">Rcvd</th><th scope="col">Dial frequency</th></tr></thead>
+            <thead><tr><th scope="col">Start (UTC)</th><th scope="col">Call</th><th scope="col" class="grid-column">Grid</th><th scope="col">Sent</th><th scope="col">Rcvd</th><th scope="col">Dial frequency</th><th scope="col"><span class="visually-hidden">Edit</span></th></tr></thead>
             <tbody id="log-rows"></tbody>
         </table>
         </div>
+        <button type="button" id="log-show-all" class="quiet" hidden></button>
         <p id="log-empty" class="help">No QSOs logged yet. Completed QSOs appear here, newest first.</p>
         <p id="log-test-note" class="help" hidden>QSOs marked Test mode (shown in grey) are not saved and are not included in the ADIF file.</p>
         <p class="help">Your log is saved in this browser only. Download ADIF to import it into logging software or upload it to LoTW, QRZ or Club Log.</p>
     </section>
 </main>
+
+<dialog id="log-editor" class="log-editor" aria-labelledby="log-editor-heading">
+    <form method="dialog">
+        <h2 id="log-editor-heading">Edit QSO</h2>
+        <div class="log-editor-fields">
+            <label>Call <input id="edit-call" class="upper" required autocomplete="off" spellcheck="false"></label>
+            <label>Grid <input id="edit-grid" autocomplete="off" spellcheck="false" maxlength="6"></label>
+            <label class="wide">Start (UTC) <input id="edit-start" autocomplete="off" spellcheck="false" required></label>
+            <label>Report sent <input id="edit-sent" autocomplete="off" maxlength="4"></label>
+            <label>Report received <input id="edit-rcvd" autocomplete="off" maxlength="4"></label>
+            <label class="wide">Dial frequency <select id="edit-dial"></select></label>
+        </div>
+        <p id="edit-error" class="panel-error" role="alert" hidden></p>
+        <div class="log-editor-actions">
+            <button type="button" id="edit-delete" class="quiet">Delete QSO</button>
+            <button type="button" id="edit-cancel">Cancel</button>
+            <button type="submit" class="primary">Save</button>
+        </div>
+    </form>
+</dialog>
 
 <script type="module" src="main.js"></script>
 </body>

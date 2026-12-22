@@ -108,7 +108,11 @@ export class TransmitPanel {
         $('stop-qso').addEventListener('click', () => qso.stopQso());
         document.querySelectorAll('[data-halt]').forEach((b) => b.addEventListener('click', () => this.halt()));
         document.addEventListener('keydown', (e) => {
-            if (e.key === 'Escape' && (transmitter.current || qso.enabled)) this.halt();
+            if (e.key !== 'Escape') return;
+            // Escape also closes an open dialog or popover. Then it halts only if a transmission is
+            // on or about to start: a dialog blocks the Halt TX buttons, so Escape has to work.
+            const closesSomething = document.querySelector('dialog[open], :popover-open');
+            if (transmitter.current || (qso.enabled && !closesSomething)) this.halt();
         });
     }
 

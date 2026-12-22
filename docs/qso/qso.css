@@ -154,7 +154,8 @@ button.quiet:hover:not(:disabled) { color: var(--text); text-decoration: underli
 
 .band-activity table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .band-activity th, .band-activity td { text-align: right; padding: 3px 8px; white-space: nowrap; width: 1%; }
-.band-activity .ba-msg { text-align: left; width: auto; font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; white-space: normal; overflow-wrap: anywhere; }
+.band-activity .ba-msg { text-align: left; width: auto; white-space: normal; overflow-wrap: anywhere; }
+.band-activity td.ba-msg { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
 .band-activity thead th { color: var(--muted); font-weight: 600; font-size: 13px; font-family: inherit; border-bottom: 1px solid var(--line); }
 .ba-slot th { text-align: left; background: var(--slot-bg); color: var(--muted); font-weight: 600; font-size: 13px; padding-top: 5px; padding-bottom: 5px; white-space: normal; }
 .ba-to-me td { background: var(--to-me-bg); font-weight: 600; }
@@ -232,14 +233,45 @@ button.halt { color: var(--error); font-weight: 700; }
 .log-count { color: var(--muted); font-size: 13px; }
 .log-actions { display: flex; gap: 16px; margin-left: auto; }
 .log-error, .panel-error { color: var(--error); font-weight: 600; margin: 0 0 6px; }
-/* Six columns don't fit a phone; the table scrolls sideways instead of the page. */
-.log-scroll { overflow-x: auto; }
+/* .log-message is the result of the last import, delete or undo. */
+.log-message { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 0 0 6px; }
+.log-message button { min-height: 32px; padding: 4px 12px; }
+button.icon { display: inline-flex; background: none; border-color: transparent; color: var(--muted); min-height: 28px; padding: 5px; }
+button.icon:hover { color: var(--text); border-color: var(--line); }
+.log td:last-child { width: 1%; text-align: right; }
+.log-editor { width: min(420px, calc(100vw - 24px)); background: var(--panel); color: var(--text); border: 1px solid var(--muted); border-radius: 8px; padding: 0; }
+.log-editor::backdrop { background: rgb(0 0 0 / 0.5); }
+.log-editor form { padding: 14px 16px; }
+.log-editor-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 8px; }
+.log-editor-fields label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
+.log-editor-fields .wide { grid-column: 1 / -1; }
+.log-editor-fields input, .log-editor-fields select { width: 100%; min-width: 0; }
+.log-editor-actions { display: flex; gap: 8px; margin-top: 16px; }
+/* Delete is at the other side from Save. */
+.log-editor-actions .quiet { margin-right: auto; padding-left: 0; }
+.upper { text-transform: uppercase; }
+/* If the table is wider than the screen it scrolls sideways, not the page. The position keeps
+   the visually hidden "Edit" heading inside it; otherwise that makes the whole page wider. */
+.log-scroll { overflow-x: auto; position: relative; }
 .log table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .log th, .log td { text-align: left; padding: 3px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
 .log thead th { color: var(--muted); font-weight: 600; font-size: 13px; }
 /* Test-mode QSOs (not saved) are muted so they read as different from the real log. */
 .log tr.log-test td { color: var(--muted); }
 .log td.missing { color: var(--muted); font-style: italic; }
+.log .grid-under-call { display: none; }
+@media (max-width: 640px) {
+    .log-actions { flex-wrap: wrap; gap: 8px; margin-left: 0; width: 100%; }
+    .log-actions button { white-space: nowrap; padding-inline: 12px; }
+    .log-actions .quiet { padding-inline: 0; }
+    /* The grid goes under the callsign, and Edit stays visible when the table scrolls. */
+    .log .grid-column { display: none; }
+    .log .grid-under-call { display: block; color: var(--muted); }
+    .log th, .log td { padding: 3px 5px; }
+    .log td.call { white-space: normal; }
+    .log th:last-child, .log td:last-child { position: sticky; right: 0; background: var(--panel); padding-inline: 0; }
+    .log button.icon { padding: 10px; }
+}
 
 /* Radio control */
 .radio summary { cursor: pointer; font-weight: 600; }

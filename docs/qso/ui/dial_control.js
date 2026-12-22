@@ -1,14 +1,11 @@
 // The Dial frequency list in the receive panel, and a note after it when choosing a
 // frequency does something other than tune the chosen input or radio. Shown for the sound card and RTL-SDR inputs, and whenever CAT is connected.
 
-import { FT8_DIAL_FREQUENCIES, bandName } from '../bands.js';
-import { $, bandOptions, formatMHz } from './dom.js';
+import { $, dialOptions } from './dom.js';
 
 const TEXT = {
     unset: 'Not set',
     notConnected: 'Not connected',
-    // A frequency read from the radio that isn't one of the list's, in the list's format.
-    other: (hz) => (bandName(hz) ? `${bandName(hz)} · ${formatMHz(hz)}` : formatMHz(hz)),
     note: {
         logOnly: 'For the log only. Choose the frequency the radio is on.',
         both: 'Tunes the radio. The RTL-SDR follows the radio.',
@@ -49,13 +46,9 @@ export class DialControl {
             return;
         }
 
-        // Options: "Not set" only while unset; the radio's frequency if it isn't in the list.
         const hz = this.dial.hz;
-        const options = bandOptions();
-        if (!hz) options.unshift(new Option(TEXT.unset, ''));
-        else if (!FT8_DIAL_FREQUENCIES.some(b => b.hz === hz)) options.unshift(new Option(TEXT.other(hz), hz));
         if (document.activeElement !== this.select) {
-            this.select.replaceChildren(...options);
+            this.select.replaceChildren(...dialOptions(hz, TEXT.unset));
             this.select.value = hz ?? '';
         }
         this.note.textContent = rtl && cat ? TEXT.note.both : rtl || cat ? '' : TEXT.note.logOnly;

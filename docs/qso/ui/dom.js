@@ -1,6 +1,6 @@
 // Small helpers shared by the page's panels.
 
-import { FT8_DIAL_FREQUENCIES } from '../bands.js';
+import { FT8_DIAL_FREQUENCIES, bandName } from '../bands.js';
 
 export const $ = (id) => document.getElementById(id);
 
@@ -16,7 +16,17 @@ export function formatMHz(hz, digits) {
     return `${(hz / 1e6).toFixed(digits)}\u00a0MHz`; // no line break before the unit
 }
 
-/** <option>s for the FT8 dial frequencies, e.g. "20m · 14.074 MHz". */
-export function bandOptions() {
-    return FT8_DIAL_FREQUENCIES.map(({ band, hz }) => new Option(`${band} · ${formatMHz(hz)}`, hz));
+/**
+ * <option>s for a list of the FT8 dial frequencies, e.g. "20 m · 14.074 MHz".
+ * @param {number|null} hz the current value, added to the list if it isn't an FT8 dial frequency
+ * @param {string} noValue text of an option with an empty value, added while hz is null
+ */
+export function dialOptions(hz, noValue) {
+    const options = FT8_DIAL_FREQUENCIES.map((f) => new Option(`${f.band} · ${formatMHz(f.hz)}`, f.hz));
+    if (!hz) options.unshift(new Option(noValue, ''));
+    else if (!FT8_DIAL_FREQUENCIES.some((f) => f.hz === hz)) {
+        const band = bandName(hz);
+        options.unshift(new Option(band ? `${band} · ${formatMHz(hz)}` : formatMHz(hz), hz));
+    }
+    return options;
 }

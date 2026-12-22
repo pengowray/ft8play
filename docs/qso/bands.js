@@ -43,5 +43,10 @@ export function adifBand(hz) {
 
 /** Band name as the page shows it, e.g. '20 m'; null outside the bands. */
 export function bandName(hz) {
-    return adifBand(hz)?.replace(/^([\d.]+)(c?m)$/, '$1 $2') ?? null;
+    return bandLabel(adifBand(hz));
+}
+
+/** An ADIF band name as the page shows it: '20m' is '20 m'. */
+export function bandLabel(band) {
+    return band?.replace(/^([\d.]+)(c?m)$/, '$1 $2') ?? null;
 }
