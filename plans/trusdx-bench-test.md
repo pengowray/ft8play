@@ -8,7 +8,7 @@ First test of the [QSO page](https://ft8play.pengowray.com/qso/) with a real (tr
 - Chrome or Edge on a computer. Close WSJT-X and any (tr)uSDX driver, because only one program can use the serial port.
 - An antenna for part 1.
 - A dummy load rated for at least the radio's full power, for parts 2 and 3.
-- A second receiver for part 2, such as an RTL-SDR with the page open in another tab. Give it a short wire near the dummy load, and never connect it to the (tr)uSDX's antenna socket.
+- A second receiver for part 2, such as an RTL-SDR with the page open in a separate window, on the same dial frequency. Keep both windows visible, because browsers slow down hidden pages. Give the receiver a short wire near the dummy load, and never connect it to the (tr)uSDX's antenna socket.
 
 **If the radio stays in transmit at any time, turn it off at its power switch.** Keep a hand near the switch in parts 2 and 3. If the radio stays on with USB power, unplug the USB cable as well.
 
@@ -22,8 +22,9 @@ Leave **Enable transmit** off.
 2. [ ] The Dial frequency list shows the radio's frequency. Choose another band: the radio changes to it. Change the frequency on the radio: the list follows.
 3. [ ] The waterfall shows signals on a busy band (20 m by day, 40 m at night), and messages appear within two slots (30 s).
 4. [ ] Write down the usual DT of the decoded messages: ______ s. Check that the computer's clock is right first. If most are more than 0.5 s from 0, the radio or the USB link has a delay that the page should correct for.
-5. [ ] Receive for 10 minutes. Audio doesn't stop, and DT doesn't change steadily. If DT changes steadily, the receive sample rate is wrong.
-6. [ ] Press **Stop receiving**, then **Start receiving**. It starts again without choosing the port.
+5. [ ] Receive for 10 minutes. The audio doesn't stop, and the usual DT stays the same.
+6. [ ] If a second receiver is on the same band, compare the Freq of the same messages. The difference should be the same for low and high frequencies. If it grows with the frequency, the receive sample rate is wrong.
+7. [ ] Press **Stop receiving**, then **Start receiving**. It starts again without choosing the port.
 
 ## Part 2: transmit (dummy load connected)
 
@@ -54,7 +55,7 @@ Copy the error text and the browser console (F12), and write down what the radio
 |---|---|
 | The radio transmits without audio, or rejects the audio | Leave out `US` after `TX0;` |
 | No audio after a transmission | Always turn streaming off and on again (`UA0;`, `UA2;`) after `RX;` |
-| DT changes steadily while receiving | Receive sample rate 7,825 Hz instead of 7,812.5 Hz |
+| Freq differs from a second receiver by an amount that grows with the frequency (about 2 Hz at 1,500 Hz and 5 Hz at 3,000 Hz) | Receive sample rate 7,825 Hz instead of 7,812.5 Hz |
 | The radio stays in transmit after a message | Wait longer than 200 ms before `RX;` |
 
 ## After the bench test
