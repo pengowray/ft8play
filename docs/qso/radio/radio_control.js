@@ -3,19 +3,39 @@
 //
 // Methods: 'vox'  no radio control (the radio keys itself from the audio)
 //          'cat'  Kenwood TS-480 CAT (QMX, (tr)uSDX, Kenwood)
+//          'trusdx'  CAT and audio, both ways, over a (tr)uSDX's USB serial port
 //          'rts' / 'dtr'  key PTT with a serial control line (Digirig and similar)
+//
+// Events (CustomEvent): 'change'; 'fault', detail { message, receiving }: something failed that
+// must stop a transmission. receiving is false if audio from the radio has stopped too.
 
 import { SerialLink } from './serial_link.js';
 import { KenwoodRadio, MODE } from './kenwood.js';
 import { FakeKenwoodPort } from './fake_kenwood.js';
+import { FakeTrusdxPort } from './fake_trusdx.js';
+import { TrusdxStream, PORT_OPTIONS, PORT_SIGNALS, BOOT_MS } from './trusdx_stream.js';
+import { sleep } from '../timers.js';
+
+const TEXT = {
+    noPort: 'No serial port was chosen. Press Connect and choose the radio\'s port.',
+    lost: 'The serial connection to the radio was lost. Check the USB cable, then connect again.',
+    noAnswer: 'The (tr)uSDX did not answer. Check that you chose its serial port and that no other program is using it. USB audio needs firmware 2.00u or later.',
+    silent: 'The (tr)uSDX stopped sending audio. If it is still transmitting, turn it off. Otherwise turn it off and on, then connect again.',
+    txRejected: 'The (tr)uSDX did not accept the transmit audio, so the transmission was stopped.',
+};
 
 export class RadioControl extends EventTarget {
-    constructor({ fake = false } = {}) {
+    /** @param {{fake?: boolean, clock?: import('../slot_clock.js').SlotClock}} options clock: for a simulated (tr)uSDX */
+    constructor({ fake = false, clock = null } = {}) {
         super();
         this.fake = fake;
+        this.clock = clock;
         this.method = 'vox';
         this.link = null;
-        this.radio = null;     // KenwoodRadio when method is 'cat'
+        this.radio = null;     // KenwoodRadio when method is 'cat' or 'trusdx'
+        this.stream = null;    // TrusdxStream (audio both ways) when method is 'trusdx'
+        this.connecting = false;
+        this.laterHz = null;   // frequency chosen during a transmission, set after it
         this.port = null;
         this.pttOn = false;
         this.error = '';
@@ -44,6 +64,7 @@ export class RadioControl extends EventTarget {
     get pttDescription() {
         if (this.method === 'vox') return 'the radio\'s VOX (see Radio control)';
         if (!this.link) return 'not connected (see Radio control)';
+        if (this.stream) return `the USB cable to the ${this.radio.model}`;
         if (this.radio) return `CAT commands to the ${this.radio.model}`;
         return `the serial port's ${this.method.toUpperCase()} line`;
     }
@@ -54,43 +75,98 @@ export class RadioControl extends EventTarget {
         this.method = method;
         this.error = '';
         if (method === 'vox') { this.changed(); return; }
+        this.connecting = true;
+        this.changed();
         try {
-            if (this.fake) {
-                this.port = new FakeKenwoodPort();
-            } else {
-                this.port = await navigator.serial.requestPort();
-                await this.port.open({ baudRate });
-            }
-            this.link = new SerialLink(this.port);
+            this.port = await this.openPort(method, baudRate);
+            const link = this.link = new SerialLink(this.port);
+            link.onLost = () => { if (this.link === link && !this.connecting) this.lost(TEXT.lost); };
             if (method === 'cat') {
-                this.radio = new KenwoodRadio(this.link);
+                this.radio = new KenwoodRadio(link);
                 await this.radio.connect();
                 // A QMX transmits clean FSK from USB audio in its Digi (FSK) mode.
                 if (digitalMode) await this.radio.setMode(this.radio.model === 'QRP Labs QMX' ? MODE.FSK : MODE.USB);
+            } else if (method === 'trusdx') {
+                await this.connectTrusdx(link);
             } else {
-                await this.link.setLine(method, false);
+                await link.setLine(method, false);
             }
         } catch (err) {
-            this.error = err.name === 'NotFoundError' ? 'No serial port was chosen. Press Connect and choose the radio\'s port.' : err.message;
+            this.error = err.name === 'NotFoundError' ? TEXT.noPort : err.message;
             await this.disconnect(true);
-            throw new Error(this.error);
+            throw Object.assign(new Error(this.error), { name: err.name });
         } finally {
+            this.connecting = false;
             this.changed();
         }
     }
 
+    async openPort(method, baudRate) {
+        const trusdx = method === 'trusdx';
+        if (this.fake) return trusdx ? new FakeTrusdxPort({ clock: this.clock }) : new FakeKenwoodPort();
+        const port = await navigator.serial.requestPort();
+        await port.open(trusdx ? PORT_OPTIONS : { baudRate });
+        return port;
+    }
+
+    async connectTrusdx(link) {
+        await this.port.setSignals(PORT_SIGNALS);
+        if (!this.fake) await sleep(BOOT_MS);
+        const radio = new KenwoodRadio(link);
+        const stream = new TrusdxStream(link, {
+            onSilent: () => this.lost(TEXT.silent),
+            onTxRejected: () => this.fault(TEXT.txRejected, true),
+        });
+        try {
+            await link.send(';RX;');
+            await radio.connect({ model: '(tr)uSDX' });
+            await radio.setMode(MODE.USB);
+            this.radio = radio;
+            this.stream = stream;
+            await stream.start();
+        } catch (err) {
+            throw new Error(TEXT.noAnswer, { cause: err });
+        }
+    }
+
     async disconnect(keepError = false) {
-        if (this.pttOn) await this.ptt(false).catch(() => {});
-        const link = this.link;
-        this.link = null;
-        this.radio = null;
-        this.port = null;
+        const { link, stream } = this;
+        if (stream) await stream.stop().catch(() => {});
+        else if (this.pttOn) await this.ptt(false).catch(() => {});
+        this.forget();
         if (!keepError) this.error = '';
         await link?.close().catch(() => {});
         this.changed();
     }
 
+    /** The connection failed: close the port, and tell the page. */
+    lost(message) {
+        const { link } = this;
+        this.stream?.abandon();
+        this.forget();
+        this.error = message;
+        link?.close().catch(() => {});
+        this.changed();
+        this.fault(message, false);
+    }
+
+    forget() {
+        this.link = null;
+        this.radio = null;
+        this.stream = null;
+        this.port = null;
+        this.pttOn = false;
+        this.laterHz = null;
+    }
+
+    fault(message, receiving) {
+        this.dispatchEvent(new CustomEvent('fault', { detail: { message, receiving } }));
+    }
+
+    /** Tunes the radio. During a transmission, it is tuned when the transmission ends. */
     async setFrequency(hz) {
+        if (this.pttOn) { this.laterHz = hz; return null; }
+        await this.stream?.settled();
         if (!this.radio) return null;
         const f = await this.radio.setFrequency(hz);
         this.changed();
@@ -98,7 +174,9 @@ export class RadioControl extends EventTarget {
     }
 
     async refresh() {
-        if (!this.radio || this.pttOn) return; // don't poll during TX
+        if (!this.radio || this.connecting || this.pttOn) return; // don't poll during TX
+        await this.stream?.settled(); // still switching back to receive
+        if (!this.radio || this.pttOn) return;
         try { await this.radio.getFrequency(); this.changed(); } catch { /* try again next time */ }
     }
 
@@ -106,9 +184,21 @@ export class RadioControl extends EventTarget {
     async ptt(on) {
         if (this.method === 'vox' || !this.link) { this.pttOn = on; return; }
         this.pttOn = on;
-        if (this.radio) await this.radio.ptt(on);
+        if (this.stream) await this.stream.key(on);
+        else if (this.radio) await this.radio.ptt(on);
         else await this.link.setLine(this.method, on);
+        if (!on && this.laterHz && this.radio) {
+            const hz = this.laterHz;
+            this.laterHz = null;
+            await this.setFrequency(hz).catch(() => {}); // the next refresh shows the radio's own frequency
+        }
         this.changed();
+    }
+
+    /** For when the page is closing: unkeys without waiting for replies or for audio to finish. */
+    unkeyNow() {
+        if (this.stream) this.stream.unkeyNow();
+        else this.ptt(false).catch(() => {});
     }
 
     changed() {

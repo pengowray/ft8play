@@ -1,5 +1,10 @@
-// A text command link over a serial port (Web Serial, or a test double with the same shape),
-// for CAT protocols where commands and replies end with ';' (Kenwood, Yaesu newer radios).
+// A command link over a serial port (Web Serial, or a test double with the same shape), for CAT
+// protocols where commands and replies end with ';' (Kenwood, Yaesu newer radios). Audio that a
+// (tr)uSDX sends on the same port goes to onAudio (see cat_stream.js).
+
+import { CatStreamParser } from './cat_stream.js';
+
+const CLOSE_WRITE_MS = 1000; // longest wait for the last commands to be sent when closing
 
 export class SerialLink {
     /**
@@ -10,35 +15,44 @@ export class SerialLink {
         this.port = port;
         this.writer = port.writable.getWriter();
         this.encoder = new TextEncoder();
-        this.buffer = '';
         this.waiters = [];      // { prefix, resolve, reject, timer }
         this.closed = false;
-        this.onUnsolicited = null;
-        this.reading = this.readLoop();
+        this.onUnsolicited = null; // (reply: string) => void
+        this.onAudio = null;       // (bytes: Uint8Array) => void
+        this.onLost = null;        // (err: Error) => void: the port failed or was unplugged
+        this.parser = new CatStreamParser({
+            onReply: (reply) => this.dispatch(reply),
+            onAudio: (bytes) => this.onAudio?.(bytes),
+        });
         this.queue = Promise.resolve();
+        this.reading = this.readLoop();
     }
 
     async readLoop() {
-        const reader = this.port.readable.getReader();
-        this.reader = reader;
-        const decoder = new TextDecoder();
-        try {
-            while (!this.closed) {
-                const { value, done } = await reader.read();
-                if (done) break;
-                this.buffer += decoder.decode(value, { stream: true });
-                let end;
-                while ((end = this.buffer.indexOf(';')) >= 0) {
-                    const reply = this.buffer.slice(0, end + 1).replace(/^[\r\n]+/, '');
-                    this.buffer = this.buffer.slice(end + 1);
-                    this.dispatch(reply);
+        let error = null;
+        // After a passing error, such as a framing error or a full buffer, a Web Serial port has
+        // a new readable stream. After a fatal error (unplugged), readable is null.
+        for (let stream = this.port.readable; stream && !this.closed;) {
+            const reader = stream.getReader();
+            this.reader = reader;
+            try {
+                while (!this.closed) {
+                    const { value, done } = await reader.read();
+                    if (done) break;
+                    this.parser.feed(value);
                 }
+                break;
+            } catch (err) {
+                error = err;
+            } finally {
+                reader.releaseLock();
             }
-        } catch (err) {
-            if (!this.closed) this.failAll(err);
-        } finally {
-            reader.releaseLock();
+            stream = this.port.readable === stream ? null : this.port.readable;
         }
+        if (this.closed) return;
+        error ??= new Error('The serial port closed');
+        this.failAll(error);
+        this.onLost?.(error);
     }
 
     dispatch(reply) {
@@ -56,10 +70,15 @@ export class SerialLink {
         for (const w of this.waiters.splice(0)) { clearTimeout(w.timer); w.reject(err); }
     }
 
-    /** Sends a command without waiting for a reply. Commands go out in order. */
-    send(command) {
-        this.queue = this.queue.then(() => this.writer.write(this.encoder.encode(command)));
+    /** Sends bytes. Everything sent on the link goes out in order. */
+    write(bytes) {
+        this.queue = this.queue.then(() => this.writer.write(bytes));
         return this.queue;
+    }
+
+    /** Sends a command without waiting for a reply. */
+    send(command) {
+        return this.write(this.encoder.encode(command));
     }
 
     /**
@@ -86,6 +105,12 @@ export class SerialLink {
     async close() {
         this.closed = true;
         this.failAll(new Error('Link closed'));
+        // Closing the writer sends what is still queued; port.close() on its own would discard it,
+        // and the last command may be the one that ends a transmission.
+        await Promise.race([
+            this.queue.then(() => this.writer.close()).catch(() => {}),
+            new Promise(r => setTimeout(r, CLOSE_WRITE_MS)),
+        ]);
         try { await this.reader?.cancel(); } catch { /* already closed */ }
         await this.reading;
         try { this.writer.releaseLock(); } catch { /* already released */ }

@@ -16,9 +16,17 @@ export class KenwoodRadio {
         this.transmitting = false;
     }
 
-    /** Checks the radio answers, and reads its identity, frequency and mode. */
-    async connect() {
+    /**
+     * Checks the radio answers, and reads its identity, frequency and mode.
+     * @param {{model?: string}} [options] model: the radio's name, if the user chose it
+     */
+    async connect({ model } = {}) {
         const id = await this.link.request('ID;');
+        if (model) {
+            this.model = model;
+            await this.readStatus();
+            return model;
+        }
         this.model = id === 'ID020;' ? 'Kenwood TS-480 compatible' : id.slice(2, -1);
         try {
             const om = await this.link.request('OM;', { timeoutMs: 400 });

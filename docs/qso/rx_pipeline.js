@@ -14,6 +14,8 @@
 
 import { PackJT77 } from '../wsjtx/packjt77.js';
 
+const MAX_STEP_BACK_MS = 1000;
+
 export class RxPipeline extends EventTarget {
     /**
      * @param {{clock: import('./slot_clock.js').SlotClock}} options
@@ -63,7 +65,10 @@ export class RxPipeline extends EventTarget {
         let pos = 0;
         while (pos < samples.length) {
             const t = startTime + pos * msPerSample;
-            const slot = this.clock.slotIndex(t);
+            let slot = this.clock.slotIndex(t);
+            // Times can step back a little (a clock correction, or a source correcting its own
+            // times). Just after a slot starts, that must not go back to the previous slot.
+            if (slot === this.slot - 1 && this.clock.slotStart(this.slot) - t < MAX_STEP_BACK_MS) slot = this.slot;
             if (slot !== this.slot) this.beginSlot(slot);
 
             // Pad with silence if this audio starts later in the slot than what was fed so far.
