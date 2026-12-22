@@ -1,0 +1,62 @@
+# (tr)uSDX bench test
+
+First test of the [QSO page](https://ft8play.pengowray.com/qso/) with a real (tr)uSDX over USB. Everything so far was tested with a simulated radio only. Do the parts in order, and stop at the first step that fails.
+
+## What you need
+
+- (tr)uSDX with firmware 2.00u or later, and a USB cable that carries data.
+- Chrome or Edge on a computer. Close WSJT-X and any (tr)uSDX driver, because only one program can use the serial port.
+- An antenna for part 1.
+- A dummy load rated for at least the radio's full power, for parts 2 and 3.
+- A second receiver for part 2, such as an RTL-SDR with the page open in another tab. Give it a short wire near the dummy load, and never connect it to the (tr)uSDX's antenna socket.
+
+**If the radio stays in transmit at any time, turn it off at its power switch.** Keep a hand near the switch in parts 2 and 3. If the radio stays on with USB power, unplug the USB cable as well.
+
+Write down: date, firmware version, computer and browser, band, and power supply voltage.
+
+## Part 1: receive (antenna connected)
+
+Leave **Enable transmit** off.
+
+1. [ ] Choose **(tr)uSDX**, press **Start receiving**, and choose the serial port. The radio restarts and does not transmit. After about 4 s the status is "Receiving".
+2. [ ] The Dial frequency list shows the radio's frequency. Choose another band: the radio changes to it. Change the frequency on the radio: the list follows.
+3. [ ] The waterfall shows signals on a busy band (20 m by day, 40 m at night), and messages appear within two slots (30 s).
+4. [ ] Write down the usual DT of the decoded messages: ______ s. Check that the computer's clock is right first. If most are more than 0.5 s from 0, the radio or the USB link has a delay that the page should correct for.
+5. [ ] Receive for 10 minutes. Audio doesn't stop, and DT doesn't change steadily. If DT changes steadily, the receive sample rate is wrong.
+6. [ ] Press **Stop receiving**, then **Start receiving**. It starts again without choosing the port.
+
+## Part 2: transmit (dummy load connected)
+
+Disconnect the antenna and connect the dummy load. Set **Output level** to 30%, and enter **My call** and **My grid**.
+
+1. [ ] **Halt first.** Press **Call CQ**, then **Enable transmit**. When the radio starts to transmit, press **Halt TX** within 1 s. The radio returns to receive and does not transmit again.
+2. [ ] Do the same, but halt after about 5 s, once with the button and once with the Escape key.
+3. [ ] Let one CQ run to the end, about 13 s. The radio returns to receive by itself, and the waterfall continues.
+4. [ ] The second receiver decodes the CQ. Write down its DT: ______ s, and frequency: ______ Hz (expected: the TX frequency, within about 10 Hz plus the error of both radios).
+5. [ ] On the second receiver's waterfall, the CQ is one clean trace. Copies of the trace beside it mean the audio is distorted: lower Output level.
+6. [ ] Raise Output level in steps of 10% and repeat step 5. Write down the highest level with a clean trace: ______ %.
+7. [ ] Let the page call CQ 10 times. The radio returns to receive after every one. Feel whether the radio gets hot, and stop if it does.
+
+## Part 3: failures during a transmission (dummy load connected)
+
+Start a CQ for each step, and do the step about 3 s after the radio starts to transmit. Write down how long the radio keeps transmitting.
+
+1. [ ] Close the tab. The browser asks for confirmation, and the radio is back in receive: ______ s
+2. [ ] Press Cancel on that question. The page shows that transmit is off.
+3. [ ] Close the whole browser: ______ s
+4. [ ] Unplug the USB cable. The page shows "USB connection to the radio lost…". Radio: ______ s. The page can't stop a radio it isn't connected to, so be ready to turn it off.
+
+## If a step fails
+
+Copy the error text and the browser console (F12), and write down what the radio's display shows. The other drivers disagree on three details of the protocol, so these are the first things to change. They are listed under "Known limits" in [qso-page.md](qso-page.md), and the code is in `docs/qso/radio/trusdx_stream.js`:
+
+| Problem | Try |
+|---|---|
+| The radio transmits without audio, or rejects the audio | Leave out `US` after `TX0;` |
+| No audio after a transmission | Always turn streaming off and on again (`UA0;`, `UA2;`) after `RX;` |
+| DT changes steadily while receiving | Receive sample rate 7,825 Hz instead of 7,812.5 Hz |
+| The radio stays in transmit after a message | Wait longer than 200 ms before `RX;` |
+
+## After the bench test
+
+When all parts pass, connect the antenna and make a real QSO, at the level from part 2 step 6. Transmitting needs an amateur radio licence.

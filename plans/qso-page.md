@@ -13,7 +13,7 @@ Built so far:
 - Test doubles: `?fake-rtlsdr` (simulated stick), `?fake-radio` (simulated QMX or (tr)uSDX), and test signals with a simulated station (WA9XYZ) that completes QSOs.
 - Dial frequency: one setting (`docs/qso/dial.js`, list in `docs/qso/ui/dial_control.js`) used by the RTL-SDR, the radio and the log. The user's choice tunes the radio (CAT) and the RTL-SDR; while CAT is connected the radio's own frequency becomes the dial and the RTL-SDR follows it. With a sound card and no CAT it starts unset and is only recorded in the log.
 - Receive panel: one module per input in `docs/qso/ui/inputs/` (sound card, (tr)uSDX, RTL-SDR, test signals, audio file), all with the same shape, so a new input is one new module.
-- Node tests: `node --test "tools/qso-tests/*.test.mjs"` (slot clock, receive pipeline, waveform, IQ to audio, resampler, sequencer, CAT, (tr)uSDX streaming, log and ADIF, dial).
+- Node tests: `node --test "tools/qso-tests/*.test.mjs"` (slot clock, receive pipeline, QSO controller, waveform, IQ to audio, resampler, sequencer, CAT, (tr)uSDX streaming, log and ADIF, dial).
 
 Known limits:
 - Untested with real hardware: sound card input and output, RTL-SDR, CAT and PTT. Nothing has been transmitted on air.
@@ -31,7 +31,7 @@ First real tests, in order (bench safety: transmit into a dummy load, never dire
 1. RTL-SDR on 20 m or 40 m with a wire antenna: decodes should appear within two slots.
 2. QMX as the receive sound card: same, and compare decodes with WSJT-X.
 3. QMX transmit into a dummy load, with the second QMX (or the RTL-SDR, heavily attenuated) receiving: the page should decode its own signal at DT near 0.
-4. (tr)uSDX over USB: receive, then transmit into a dummy load at low power. Have a hand on its power switch the first time.
+4. (tr)uSDX over USB: receive, then transmit into a dummy load at low power. Follow [trusdx-bench-test.md](trusdx-bench-test.md).
 5. A real QSO.
 
 Goal: a second page, `docs/qso/index.html` (served at `/qso/`), that can hold a complete FT8 QSO in the browser.
