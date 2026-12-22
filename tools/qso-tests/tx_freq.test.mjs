@@ -1,0 +1,77 @@
+// Finding a transmit frequency without other signals in it.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { findClearTxFreq, snapTxFreq } from '../../docs/qso/tx_freq.js';
+
+const MIN = 200, BIN = 3.125, BINS = 900;
+
+let seed = 1;
+const random = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+
+/** One slot of white noise with FT8-like signals: { hz, snr: dB relative to the noise in 50 Hz }. */
+function slot(signals = [], { decoded = false, gain = () => 1 } = {}) {
+    const rows = Array.from({ length: 93 }, (_, r) => {
+        const tones = signals.map((s) => Math.floor(random() * 8) * 6.25 + s.hz);
+        return Uint8Array.from({ length: BINS }, (_, b) => {
+            const hz = MIN + b * BIN;
+            let power = -Math.log(random() + 1e-9);
+            signals.forEach((s, i) => { if (r < 82 && hz >= tones[i] && hz < tones[i] + 6.25) power += 8 * 10 ** (s.snr / 10); });
+            return Math.max(0, Math.min(255, Math.round(2 * (60 + 10 * Math.log10(power * gain(hz))))));
+        });
+    });
+    return { rows, freqs: decoded ? signals.map((s) => s.hz) : [] };
+}
+const find = (slots, current) => findClearTxFreq({ slots, minFreq: MIN, binHz: BIN, current });
+const overlaps = (hz, signals) => signals.some((s) => Math.abs(s.hz - hz) < 50);
+
+test('no slots: null', () => assert.equal(find([], 1500), null));
+
+test('noise only: a frequency with space on both sides is kept, in every one of 20 tries', () => {
+    for (let i = 0; i < 20; i++) assert.deepEqual(find([slot(), slot(), slot(), slot()], 1500), { hz: 1500, result: 'kept' });
+});
+
+test('a signal on my frequency moves it to the middle of the widest gap', () => {
+    const { hz, result } = find([slot([{ hz: 1500, snr: 10 }]), slot()], 1500);
+    assert.equal(result, 'moved');
+    // The gap is 300 to 1500 Hz, so a 50 Hz signal in its middle starts near 875 Hz; 1550 to 2700 Hz is narrower.
+    assert.ok(Math.abs(hz - 875) <= 30, `${hz}`);
+    assert.equal(hz % 10, 0);
+});
+
+test('a weak signal that was not decoded counts, and so does a decoded one with no visible power', () => {
+    assert.equal(find([slot([{ hz: 1500, snr: -1 }]), slot(), slot(), slot()], 1500).result, 'moved');
+    assert.equal(find([slot([{ hz: 1500, snr: -30 }], { decoded: true })], 1500).result, 'moved');
+});
+
+test('busy band: the result avoids every signal, and pressing again keeps it', () => {
+    const signals = [320, 400, 480, 560, 700, 780, 860, 940, 1100, 1250, 1330, 1410, 1500, 1560, 1640, 1900, 1980, 2060, 2200, 2280, 2450, 2600]
+        .map((hz, i) => ({ hz, snr: (i * 7) % 20 }));
+    const slots = [slot(signals.filter((_, i) => i % 2)), slot(signals.filter((_, i) => i % 2 === 0))];
+    const { hz, result } = find(slots, 1500);
+    assert.equal(result, 'moved');
+    assert.ok(!overlaps(hz, signals), `${hz}`);
+    assert.deepEqual(find([...slots, slot(signals)], hz), { hz, result: 'kept' });
+});
+
+test('no gap of 50 Hz: the frequency with the weakest signals', () => {
+    const signals = Array.from({ length: 50 }, (_, i) => ({ hz: 250 + i * 50, snr: i === 20 ? 6 : 20 }));
+    const { hz, result } = find([slot(signals, { decoded: true })], 1500);
+    assert.equal(result, 'busy');
+    assert.ok(Math.abs(hz - 1250) <= 10, `${hz}`);
+});
+
+test('outside a narrow receive filter is not clear', () => {
+    const filter = { gain: (hz) => (hz < 500 || hz > 2000 ? 0.001 : 1) };
+    const { hz, result } = find([slot([{ hz: 1200, snr: 10 }], filter)], 2400);
+    assert.equal(result, 'moved');
+    assert.ok(hz >= 480 && hz <= 1960 && !overlaps(hz, [{ hz: 1200 }]), `${hz}`);
+});
+
+test('a noise level that slopes across the band is not taken for signals', () => {
+    const slope = { gain: (hz) => 10 ** (-(hz - 300) / 2400 * 0.6) }; // 6 dB
+    assert.equal(find([slot([], slope), slot([], slope)], 700).result, 'kept');
+});
+
+test('a click sets multiples of 10 Hz inside the limits', () => {
+    assert.deepEqual([1623, 3000, 100].map(snapTxFreq), [1620, 2950, 200]);
+});

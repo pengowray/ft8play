@@ -21,6 +21,7 @@ import { LogBook } from './logbook.js';
 import { bandName } from './bands.js';
 import { Dial } from './dial.js';
 import { ClockDisplay } from './ui/clock_display.js';
+import { TxFreqPicker } from './ui/tx_freq_picker.js';
 
 const params = new URLSearchParams(location.search);
 
@@ -41,7 +42,7 @@ const transmit = new TransmitPanel({
     onAnswerChange: (answer) => bandActivity.setAnswer(answer),
     onDeselect: () => bandActivity.deselect(),
 });
-waterfall.onPickFreq = (hz) => transmit.setTxFreq(hz);
+const txFreqPicker = new TxFreqPicker({ waterfall, transmit, qso, receiving: () => receive.kind != null });
 const bandActivity = new BandActivity(document.querySelector('.band-activity'), {
     onHover: (d) => waterfall.showSignal(d ? d.freqHz : null),
     onSelect: (d) => transmit.select(d),
@@ -80,12 +81,14 @@ pipeline.addEventListener('ready', (e) => waterfall.setGeometry(e.detail));
 pipeline.addEventListener('slot', (e) => {
     const { slot, start, label } = e.detail;
     waterfall.markSlot(start != null ? utcTime(start) : label, slot);
+    txFreqPicker.render();
 });
 pipeline.addEventListener('row', (e) => waterfall.addRow(e.detail.row, e.detail.time));
 pipeline.addEventListener('decodes', (e) => {
     const result = e.detail;
     bandActivity.addSlot(result, receive.realSignals && receive.kind !== 'file' ? bandName(dial.hz) : null);
     waterfall.addDecodes(result.slot, result.decodes.map((d) => ({ ...d, first: bandActivity.classify(d.text) === 'to-me' })));
+    txFreqPicker.render();
     qso.onDecodes(result);
     // Correct the clock from received signals, but not from simulated ones.
     if (receive.realSignals && typeof result.slot === 'number') {
@@ -107,6 +110,13 @@ function chooseTxOutput() {
 receive.addEventListener('change', () => { chooseTxOutput(); transmit.render(); bandActivity.render(); });
 chooseTxOutput();
 transmit.render();
+// Signals from before a change of input or band say nothing about which frequencies are clear now.
+let heardKind = null;
+receive.addEventListener('change', () => {
+    if (receive.kind && receive.kind !== heardKind) { heardKind = receive.kind; waterfall.forgetSlots(); }
+    txFreqPicker.render();
+});
+dial.addEventListener('change', () => { waterfall.forgetSlots(); txFreqPicker.render(); });
 radio.addEventListener('change', chooseTxOutput);
 // Only Test signals has a station that answers; a simulated RTL-SDR doesn't.
 transmitter.addLoopback((tx) => { if (receive.testMode) receive.source?.hear?.(tx); });

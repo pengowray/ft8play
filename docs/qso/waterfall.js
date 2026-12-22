@@ -10,6 +10,8 @@
 // Touch: drag to pan, pinch to zoom, tap to pick a frequency. Keyboard (when focused): arrows pan, + and - zoom,
 // 0 resets, Home goes back to live.
 
+import { SIGNAL_HZ, snapTxFreq } from './tx_freq.js';
+
 const HISTORY_ROWS = 20 * 93;  // about 20 FT8 slots (5 minutes)
 const MIN_SPAN_HZ = 50;        // narrowest frequency view
 const MIN_ROWS = 24;           // most zoomed-in time view, in rows
@@ -41,8 +43,8 @@ const FLOOR_DB = -3;  // this far below the row's median maps to the darkest col
 const RANGE_DB = 33;  // the brightest colour is this far above that
 
 const LABEL_HEIGHT = 14; // px
+const FULL_SLOT_ROWS = 75; // a slot with fewer rows was not received in full (the signals last 79 rows)
 const DRAG_PX = 5;       // a press that moves less than this is a click
-const SIGNAL_HZ = 50;    // width of an FT8 signal (8 tones)
 
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
 const pad2 = (n) => String(n).padStart(2, '0');
@@ -92,12 +94,14 @@ export class Waterfall {
         // Colour image of the history, newest row at y = 0 (shifted down as rows arrive).
         this.image = document.createElement('canvas');
         this.imageCtx = this.image.getContext('2d');
-        this.rows = [];        // raw rows, newest first: { data: Uint8Array, floor: number, time: number|null }
+        this.rows = [];        // raw rows, newest first: { data: Uint8Array, floor: number, time: number|null, key: the slot }
         this.rowsAdded = 0;    // total rows ever added; the newest row's index is rowsAdded - 1
         this.marks = [];       // slot starts: { row, label, key }
         this.labels = new Map(); // slot key -> decodes [{ freqHz, dt, text }]
         this.highlightHz = null;
-        this.onPickFreq = () => {}; // called with the frequency (Hz) of a click
+        this.onPickFreq = () => {}; // called with the transmit frequency (Hz) for a click
+        this.onDoubleClick = () => {}; // its first click has called onPickFreq
+        this.forgetBefore = 0; // recentSlots() ignores older rows
         this.txHz = null;      // my transmit frequency, marked at the top
         this.hover = null;     // { x, y } in CSS pixels
 
@@ -135,6 +139,7 @@ export class Waterfall {
     /** Marks the start of a slot; the line and label are drawn above the slot's first row. */
     markSlot(label, key) {
         this.pendingMark = { label, key };
+        this.slotKey = key;
     }
 
     /**
@@ -160,7 +165,7 @@ export class Waterfall {
         }
         ic.putImageData(this.rowImage, 0, 0);
 
-        this.rows.unshift({ data: row, floor, time });
+        this.rows.unshift({ data: row, floor, time, key: this.slotKey });
         if (this.rows.length > HISTORY_ROWS) this.rows.pop();
         this.rowsAdded++;
         if (this.empty) this.empty.hidden = true;
@@ -183,6 +188,29 @@ export class Waterfall {
         for (const k of this.labels.keys()) if (!keep.has(k)) this.labels.delete(k);
         this.queueRender();
     }
+
+    /**
+     * The latest `count` slots that were received in full, for findClearTxFreq().
+     * @param {(key: number|string) => boolean} skip slots to leave out
+     */
+    recentSlots(count, skip) {
+        const byKey = new Map();
+        for (const r of this.rows.slice(0, this.rowsAdded - this.forgetBefore)) {
+            // A slot that was received in part is filled up with rows without audio, all at one level.
+            if (skip(r.key) || r.data.every((v) => v === r.data[0])) continue;
+            if (!byKey.has(r.key)) {
+                if ([...byKey.values()].filter((rows) => rows.length >= FULL_SLOT_ROWS).length === count) break;
+                byKey.set(r.key, []);
+            }
+            byKey.get(r.key).push(r.data);
+        }
+        const slots = [...byKey].filter(([, rows]) => rows.length >= FULL_SLOT_ROWS)
+            .map(([key, rows]) => ({ rows, freqs: (this.labels.get(key) ?? []).map((d) => d.freqHz) }));
+        return { slots, minFreq: this.geometry?.minFreq, binHz: this.geometry?.binHz };
+    }
+
+    /** Leaves what was received so far out of recentSlots(), for example after a change of band. */
+    forgetSlots() { this.forgetBefore = this.rowsAdded; }
 
     /** Marks my transmit frequency (null to hide). */
     setTxFreq(hz) {
@@ -220,6 +248,13 @@ export class Waterfall {
         this.fLo = lo;
         this.fHi = lo + span;
         this.queueRender();
+    }
+
+    /** Moves the view if a signal at this frequency would be outside it. */
+    showFreq(hz) {
+        if (!this.geometry || (hz >= this.fLo && hz + SIGNAL_HZ <= this.fHi)) return;
+        const half = (this.fHi - this.fLo) / 2;
+        this.setFreqRange(hz + SIGNAL_HZ / 2 - half, hz + SIGNAL_HZ / 2 + half);
     }
 
     zoomFreq(factor, aroundHz = (this.fLo + this.fHi) / 2) {
@@ -298,16 +333,12 @@ export class Waterfall {
         c.addEventListener('pointerup', end);
         c.addEventListener('pointercancel', end);
         c.addEventListener('pointerleave', () => { this.hover = null; this.queueRender(); });
-        // The first click of a double-click picks a frequency too: put the previous one back.
-        let before = null;
         c.addEventListener('click', (e) => {
             if (!this.press || !this.geometry || e.detail > 1) return;
-            before = this.txHz;
-            this.onPickFreq(Math.round(this.xToHz(this.press.x) / 10) * 10); // the TX frequency field has 10 Hz steps
+            this.onPickFreq(snapTxFreq(this.xToHz(this.press.x)));
         });
         c.addEventListener('dblclick', () => {
-            if (before != null) this.onPickFreq(before);
-            before = null;
+            this.onDoubleClick();
             this.resetView();
         });
         c.addEventListener('keydown', (e) => {
@@ -435,10 +466,23 @@ export class Waterfall {
             ctx.fillText(txLabel.text, txLabel.x0 + 3, txLabel.y1 - 1);
         }
 
-        // Pointer line, and the part of the band that a transmission set by a click there would use.
-        if (this.hover) {
+        // The 50 Hz that my signal would use after a click at the pointer, and the frequency. Not
+        // while dragging, because letting go then sets nothing.
+        if (this.hover && (this.pointers.size === 0 || this.press)) {
+            const hz = snapTxFreq(this.xToHz(this.hover.x));
+            const x0 = this.hzToX(hz), x1 = this.hzToX(hz + SIGNAL_HZ);
             ctx.fillStyle = 'rgba(255,255,255,0.18)';
-            ctx.fillRect(this.hover.x, 0, SIGNAL_HZ / this.hzPerPx, h);
+            ctx.fillRect(x0, 0, x1 - x0, h);
+            const text = `Set TX to ${hz} Hz`;
+            const tw = ctx.measureText(text).width + 6;
+            const lx = x1 + 2 + tw > w ? x0 - 2 - tw : x1 + 2;
+            const ly = clamp(this.hover.y - 24, 17, h - 16); // above the pointer, below my TX label
+            ctx.fillStyle = 'rgba(0,0,0,0.85)';
+            ctx.fillRect(lx, ly, tw, 15);
+            ctx.fillStyle = '#ffffff';
+            ctx.fillText(text, lx + 3, ly + 14);
+        }
+        if (this.hover) {
             ctx.strokeStyle = 'rgba(255,255,255,0.35)';
             ctx.lineWidth = 1;
             ctx.beginPath();

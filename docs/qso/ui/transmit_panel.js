@@ -4,14 +4,13 @@
 
 import { SOUND_CARD } from '../tx.js';
 import { STATE } from '../sequencer.js';
+import { TX_FREQ_MIN_HZ, TX_FREQ_MAX_HZ } from '../tx_freq.js';
 import { PARTNER } from '../sources/test_signals.js';
 import { parseMessageParts } from '../../ft8_parts.js';
 import { utcTime } from '../band_activity.js';
 import { $, store } from './dom.js';
 
 const BANNER_AFTER_MS = 2000; // the banner stays this long after transmit is turned off
-const TX_FREQ_MIN_HZ = 200;
-const TX_FREQ_MAX_HZ = 2950;
 
 // Short enough for one line with a callsign of up to 8 characters, or the buttons below move when
 // the state changes.

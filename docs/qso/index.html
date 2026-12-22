@@ -102,7 +102,10 @@
     </details>
 
     <section class="waterfall" aria-labelledby="wf-heading">
-        <h2 id="wf-heading">Waterfall</h2>
+        <div class="panel-head">
+            <h2 id="wf-heading">Waterfall</h2>
+            <button type="button" id="tx-find" disabled>Set TX to clear spot</button>
+        </div>
         <div class="wf-frame">
             <canvas aria-label="Waterfall of received audio. Click to set your TX frequency, scroll to zoom the frequency axis, drag to move, double-click to reset the view."></canvas>
             <p class="wf-empty">No audio received yet. FT8 signals appear here as bright vertical traces.</p>
@@ -114,18 +117,19 @@
             <button type="button" data-wf="reset" title="Show all frequencies and the latest slots">Reset view</button>
             <button type="button" data-wf="live" class="primary" hidden>Back to latest</button>
             <span class="wf-readout" aria-live="off"></span>
+            <p id="tx-freq-message" class="tx-freq-message empty" role="status"><span id="tx-freq-text"></span> <button type="button" id="tx-undo" hidden>Undo</button></p>
         </div>
         <details class="wf-help" open>
             <summary>How to use the waterfall</summary>
             <p class="help">Audio frequency increases from left to right. The newest row is at the top, with a new row every 0.16 s. Brighter means a stronger signal. Horizontal lines mark the start of each 15 s slot. Decoded signals are labelled with their messages. If a label is missing for lack of space, zoom in to see it.</p>
-            <p class="help">Click or tap the waterfall to set your TX frequency. Your signal covers the 50 Hz to the right of that frequency, so choose a spot where those 50 Hz have no other signals.</p>
+            <p class="help">Click or tap the waterfall to set your TX frequency. Choose a spot with no other signals in the 50 Hz to its right, or press “Set TX to clear spot”.</p>
             <p class="help">Scroll or pinch to zoom the frequency axis; Alt+scroll (Option+scroll on a Mac) zooms the time axis. Drag sideways to move along the frequency axis, or drag up to see earlier slots. Double-click to reset the view.</p>
         </details>
     </section>
 
     <div class="columns">
     <section class="band-activity" aria-labelledby="ba-heading">
-        <div class="ba-head">
+        <div class="panel-head">
             <h2 id="ba-heading">Band activity</h2>
             <div class="source ba-filter" role="radiogroup" aria-label="Messages shown">
                 <label><input type="radio" name="ba-filter" value="all" checked> All messages</label>
