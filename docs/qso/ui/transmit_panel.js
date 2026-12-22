@@ -118,6 +118,15 @@ export class TransmitPanel {
         this.renderSettingsSummary();
     }
 
+    /** Whether I send in even slots: the choice in the settings, or what the QSO uses. */
+    get txEven() { return $('tx-parity').value === 'even'; }
+
+    /** Marks the transmit frequency as used by other stations. */
+    setTxOccupied(occupied) {
+        this.txOccupied = occupied;
+        this.renderSettingsSummary();
+    }
+
     async fillOutputList() {
         if (!navigator.mediaDevices?.enumerateDevices) return;
         const outputs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audiooutput' && d.deviceId !== 'default');
@@ -185,7 +194,11 @@ export class TransmitPanel {
 
     /** The settings' values, for the line that opens them. */
     renderSettingsSummary() {
-        $('tx-settings-summary').textContent = `${this.qso.txFreqHz} Hz, ${$('tx-parity').value} slots, level ${$('tx-level-value').textContent}`;
+        $('tx-settings-summary').textContent = `${this.qso.txFreqHz} Hz${this.txOccupied ? ' (occupied)' : ''}, ${$('tx-parity').value} slots`;
+        $('tx-settings-level').textContent = `, level ${$('tx-level-value').textContent}`;
+        $('tx-settings-level').classList.toggle('no-room', !!this.txOccupied);
+        const key = `${this.qso.txFreqHz} ${this.txEven}`;
+        if (key !== this.txKey) { this.txKey = key; this.onTxChange?.(); }
     }
 
     /** Stops any transmission now and turns Enable transmit off. */

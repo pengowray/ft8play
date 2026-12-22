@@ -183,6 +183,7 @@ button.quiet:hover:not(:disabled) { color: var(--text); text-decoration: underli
 .panel-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; margin-bottom: 6px; }
 .panel-head h2 { margin: 0; }
 .panel-head button { min-height: 34px; padding: 4px 10px; }
+.panel-head button.primary { font-weight: 400; } /* bold would make it wider when the TX frequency becomes occupied */
 .band-activity .ba-filter { width: auto; font-size: 13px; }
 .band-activity .ba-filter label { flex: none; padding: 4px 10px; min-height: 32px; }
 .band-activity table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
@@ -236,6 +237,7 @@ button.quiet:hover:not(:disabled) { color: var(--text); text-decoration: underli
     .rx.receiving .rx-fold { display: block; }
     .level meter { width: 80px; }
     /* Its own line, kept while it is empty, so the page doesn't move when the decoder has loaded. */
+    #tx-settings-level.no-room { display: none; } /* "(occupied)" takes its place, on one line */
     .wf-readout { flex-basis: 100%; margin: 0; min-height: 20px; }
     /* No room beside the buttons: over the bottom of the waterfall, so the page doesn't move. */
     .wf-controls { position: relative; }

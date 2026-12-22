@@ -87,7 +87,7 @@ pipeline.addEventListener('row', (e) => waterfall.addRow(e.detail.row, e.detail.
 pipeline.addEventListener('decodes', (e) => {
     const result = e.detail;
     bandActivity.addSlot(result, receive.realSignals && receive.kind !== 'file' ? bandName(dial.hz) : null);
-    waterfall.addDecodes(result.slot, result.decodes.map((d) => ({ ...d, first: bandActivity.classify(d.text) === 'to-me' })));
+    waterfall.addDecodes(result.slot, result.decodes.map((d) => ({ ...d, kind: qso.isOwn(d, result.slot) ? 'own' : bandActivity.classify(d.text) })));
     txFreqPicker.render();
     qso.onDecodes(result);
     // Correct the clock from received signals, but not from simulated ones.

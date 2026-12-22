@@ -77,6 +77,16 @@ export function placeLabels(signals, { width, top, bottom, taken = [] }) {
     return labels;
 }
 
+/**
+ * Whether to label all decoded messages, or only the ones that matter most to the user: with the
+ * whole band on a phone, the labels would cover the signals.
+ */
+export function labelsAll(width, spanHz) {
+    return spanHz / width <= 5; // a signal is at least 10 px wide
+}
+const IMPORTANT = new Set(['to-me', 'own', 'cq']);
+const labelText = (d) => (d.kind === 'own' ? 'Sent by you' : d.text);
+
 export class Waterfall {
     /**
      * @param {HTMLElement} root element containing a <canvas>, .wf-axis, .wf-readout,
@@ -97,12 +107,13 @@ export class Waterfall {
         this.rows = [];        // raw rows, newest first: { data: Uint8Array, floor: number, time: number|null, key: the slot }
         this.rowsAdded = 0;    // total rows ever added; the newest row's index is rowsAdded - 1
         this.marks = [];       // slot starts: { row, label, key }
-        this.labels = new Map(); // slot key -> decodes [{ freqHz, dt, text }]
+        this.labels = new Map(); // slot key -> decodes [{ freqHz, dt, text, kind }]
         this.highlightHz = null;
         this.onPickFreq = () => {}; // called with the transmit frequency (Hz) for a click
         this.onDoubleClick = () => {}; // its first click has called onPickFreq
         this.forgetBefore = 0; // recentSlots() ignores older rows
         this.txHz = null;      // my transmit frequency, marked at the top
+        this.txOccupied = false; // other stations were received on it
         this.hover = null;     // { x, y } in CSS pixels
 
         // View: frequency range, and time as the row index at the top plus rows shown.
@@ -178,35 +189,37 @@ export class Waterfall {
         this.queueRender();
     }
 
-    /** Labels a slot's decoded messages on their signals. Those with `first` get space first. */
+    /**
+     * Labels a slot's decoded messages on their signals. Their `kind` can be 'to-me' or 'own' (these
+     * get space first), 'cq' or another.
+     */
     addDecodes(key, decodes) {
         // A slot is decoded in parts if receiving stopped and started again during it.
         const labels = this.labels.get(key) ?? [];
         const more = decodes.filter(d => !labels.some(l => l.text === d.text));
-        this.labels.set(key, [...labels, ...more.map(d => ({ freqHz: d.freqHz, dt: d.dt, text: d.text, first: d.first }))]);
+        this.labels.set(key, [...labels, ...more.map(d => ({ freqHz: d.freqHz, dt: d.dt, text: d.text, kind: d.kind }))]);
         const keep = new Set(this.marks.map(m => m.key));
         for (const k of this.labels.keys()) if (!keep.has(k)) this.labels.delete(k);
         this.queueRender();
     }
 
     /**
-     * The latest `count` slots that were received in full, for findClearTxFreq().
-     * @param {(key: number|string) => boolean} skip slots to leave out
+     * The slots that were received in full, for findClearTxFreq(), newest first.
+     * @param {number} count how many of the latest slots to look at
+     * @returns {Array<{key: number|string, rows: Uint8Array[], freqs: number[]}>}
      */
-    recentSlots(count, skip) {
+    recentSlots(count) {
         const byKey = new Map();
         for (const r of this.rows.slice(0, this.rowsAdded - this.forgetBefore)) {
-            // A slot that was received in part is filled up with rows without audio, all at one level.
-            if (skip(r.key) || r.data.every((v) => v === r.data[0])) continue;
             if (!byKey.has(r.key)) {
-                if ([...byKey.values()].filter((rows) => rows.length >= FULL_SLOT_ROWS).length === count) break;
+                if (byKey.size === count) break;
                 byKey.set(r.key, []);
             }
-            byKey.get(r.key).push(r.data);
+            // A slot that was received in part is filled up with rows without audio, all at one level.
+            if (!r.data.every((v) => v === r.data[0])) byKey.get(r.key).push(r.data);
         }
-        const slots = [...byKey].filter(([, rows]) => rows.length >= FULL_SLOT_ROWS)
-            .map(([key, rows]) => ({ rows, freqs: (this.labels.get(key) ?? []).map((d) => d.freqHz) }));
-        return { slots, minFreq: this.geometry?.minFreq, binHz: this.geometry?.binHz };
+        return [...byKey].filter(([, rows]) => rows.length >= FULL_SLOT_ROWS)
+            .map(([key, rows]) => ({ key, rows, freqs: (this.labels.get(key) ?? []).map((d) => d.freqHz) }));
     }
 
     /** Leaves what was received so far out of recentSlots(), for example after a change of band. */
@@ -215,6 +228,11 @@ export class Waterfall {
     /** Marks my transmit frequency (null to hide). */
     setTxFreq(hz) {
         this.txHz = hz;
+        this.queueRender();
+    }
+
+    setTxOccupied(occupied) {
+        this.txOccupied = occupied;
         this.queueRender();
     }
 
@@ -419,6 +437,7 @@ export class Waterfall {
         }
 
         const txLabel = this.txLabelBox(w);
+        const all = labelsAll(w, this.fHi - this.fLo);
 
         // Decoded messages.
         for (const m of this.marks) {
@@ -427,13 +446,13 @@ export class Waterfall {
             const bottom = Math.round(this.rowToY(m.row) + 1 / this.rowsPerPx); // the slot's line
             const top = this.rowToY(m.row + SLOT_ROWS - 1);
             if (bottom < 0 || top > h) continue;
-            const signals = decodes.map(d => ({
-                text: d.text,
-                first: d.first,
+            const signals = decodes.filter(d => all || IMPORTANT.has(d.kind)).map(d => ({
+                text: labelText(d),
+                first: d.kind === 'to-me' || d.kind === 'own',
                 x0: this.hzToX(d.freqHz),
                 x1: this.hzToX(d.freqHz + SIGNAL_HZ),
                 y: this.rowToY(m.row + Math.round((0.5 + d.dt) / 0.16) + 79),
-                textWidth: ctx.measureText(d.text).width,
+                textWidth: ctx.measureText(labelText(d)).width,
             }));
             const taken = [{ x0: 0, x1: 8 + ctx.measureText(m.label ?? '').width, y0: bottom - 15, y1: bottom }];
             if (txLabel) taken.push(txLabel);
@@ -460,9 +479,9 @@ export class Waterfall {
             const x0 = this.hzToX(this.txHz), x1 = this.hzToX(this.txHz + SIGNAL_HZ);
             ctx.fillStyle = '#ffffff'; // not red, which means on air
             ctx.fillRect(x0, 0, Math.max(3, x1 - x0), 5);
-            ctx.fillStyle = 'rgba(0,0,0,0.75)';
+            ctx.fillStyle = this.txOccupied ? '#ffffff' : 'rgba(0,0,0,0.75)';
             ctx.fillRect(txLabel.x0, txLabel.y0, txLabel.x1 - txLabel.x0, txLabel.y1 - txLabel.y0);
-            ctx.fillStyle = '#ffffff';
+            ctx.fillStyle = this.txOccupied ? '#000000' : '#ffffff';
             ctx.fillText(txLabel.text, txLabel.x0 + 3, txLabel.y1 - 1);
         }
 
@@ -503,7 +522,7 @@ export class Waterfall {
         const x0 = this.hzToX(this.txHz);
         const x1 = Math.max(x0 + 3, this.hzToX(this.txHz + SIGNAL_HZ));
         if (x1 <= 0 || x0 >= width) return null;
-        const text = `TX ${this.txHz} Hz`;
+        const text = `TX ${this.txHz} Hz${this.txOccupied ? ': occupied' : ''}`;
         const w = this.ctx.measureText(text).width + 6;
         const left = x1 + 2 + w > width ? x0 - 2 - w : x1 + 2;
         return { text, x0: left, x1: left + w, y0: 0, y1: 15 };

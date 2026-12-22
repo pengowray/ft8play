@@ -1,7 +1,7 @@
 // Finding a transmit frequency without other signals in it.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { findClearTxFreq, snapTxFreq } from '../../docs/qso/tx_freq.js';
+import { findClearTxFreq, isOccupied, snapTxFreq } from '../../docs/qso/tx_freq.js';
 
 const MIN = 200, BIN = 3.125, BINS = 900;
 
@@ -87,6 +87,40 @@ test('a steady carrier on my frequency counts', () => {
 test('a noise level that slopes across the band is not taken for signals', () => {
     const slope = { gain: (hz) => 10 ** (-(hz - 300) / 2400 * 0.6) }; // 6 dB
     assert.equal(find([slot([], slope), slot([], slope)], 700).result, 'kept');
+});
+
+const occupied = (slots, hz) => isOccupied({ slots, minFreq: MIN, binHz: BIN }, hz);
+
+test('occupied: a decoded signal that overlaps by more than 10 Hz, or an undecoded one at the frequency', () => {
+    const decoded = [slot([{ hz: 1500, snr: 0 }], { decoded: true }), slot()];
+    for (const hz of [1465, 1500, 1503, 1535]) assert.equal(occupied(decoded, hz), true, `${hz}`);
+    for (const hz of [1400, 1440, 1560, 2000]) assert.equal(occupied(decoded, hz), false, `${hz}`);
+    const undecoded = [slot([{ hz: 1500, snr: 10 }]), slot()];
+    for (const hz of [1490, 1500, 1510]) assert.equal(occupied(undecoded, hz), true, `${hz}`);
+    for (const hz of [1400, 1440, 1560, 2000]) assert.equal(occupied(undecoded, hz), false, `${hz}`);
+    assert.equal(occupied([], 1500), false);
+});
+
+test('occupied: not in noise, at any frequency', () => {
+    for (let i = 0; i < 3; i++) {
+        const slots = [slot(), slot()];
+        for (let hz = 200; hz <= 2950; hz += 50) assert.equal(occupied(slots, hz), false, `${hz}`);
+    }
+});
+
+test('occupied: near the ends of the range, decoded signals count', () => {
+    const slots = [slot([{ hz: 2900, snr: 10 }, { hz: 210, snr: 10 }], { decoded: true })];
+    assert.equal(occupied(slots, 2900), true);
+    assert.equal(occupied(slots, 200), true);
+    assert.equal(occupied(slots, 2800), false);
+});
+
+test('a frequency that is kept is not occupied in any of the same slots', () => {
+    const signals = [420, 700, 1010, 1240, 1600, 1950, 2300].map((hz, i) => ({ hz, snr: i * 4 }));
+    const slots = [slot(signals.slice(0, 4), { decoded: true }), slot(signals.slice(4))];
+    for (let hz = 300; hz <= 2650; hz += 10) {
+        if (find(slots, hz).result === 'kept') for (const s of slots) assert.equal(occupied([s], hz), false, `${hz}`);
+    }
 });
 
 test('a click sets multiples of 10 Hz inside the limits', () => {

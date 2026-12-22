@@ -19,6 +19,9 @@ const OUTSIDE_FILTER = 0.25;  // 6 dB weaker
 const SIGNAL_RATIO = 1.4;     // average power in 50 Hz, relative to the noise there: a signal of about -17 dB SNR
 const CARRIER_RATIO = 1.6;    // noise in 50 Hz, relative to the quietest places nearby: a carrier or other steady signal
 const NEARBY_HZ = 400;
+// The level (see findSignals) of a signal that occupies a frequency. Higher than for a clear one: on a
+// crowded band, the edges of strong signals reach into every gap, and the warning would always be on.
+const OCCUPIED_LEVEL = 2;
 const ENOUGH_MARGIN_HZ = 20;  // a clear frequency with this much space on both sides is kept
 
 const LINEAR = Float64Array.from({ length: 256 }, (_, v) => 10 ** (v / 20)); // waterfall value (half dB steps) to power
@@ -26,24 +29,18 @@ const MEDIAN_OF_NOISE = Math.LN2; // the median power of white noise, relative t
 const quantile = (values, q) => [...values].sort((a, b) => a - b)[Math.floor(q * (values.length - 1))];
 
 /**
- * A transmit frequency without signals in any of the given slots: the middle of the widest gap.
- * @param {object} input
- * @param {Array<{rows: Uint8Array[], freqs: number[]}>} input.slots waterfall rows (values in half
- *   dB) and decoded frequencies of the slots to look at; leave out the slots I transmitted in
- * @param {number} input.minFreq frequency of a row's first value
- * @param {number} input.binHz distance between a row's values
- * @param {number} input.current my transmit frequency now
- * @returns {{hz: number, result: 'moved'|'kept'|'busy'}|null} 'kept': the current frequency is
- *   clear; 'busy': there is no clear one, and hz has the weakest signals. Null without slots.
+ * Looks for signals at each frequency from 300 to 2650 Hz, in steps of 10 Hz.
+ * @param {object} input see findClearTxFreq
+ * @returns {{freqs: number[], level: number[], decoded: boolean[], usable: boolean[]}} level: 1 or
+ *   more is a signal; decoded: a decoded signal overlaps it; usable: inside the receiver's filter
  */
-export function findClearTxFreq({ slots, minFreq, binHz, current }) {
-    if (!slots.length) return null;
+function findSignals({ slots, minFreq, binHz }) {
     const freqs = [];
     for (let hz = SEARCH_FROM_HZ; hz <= SEARCH_TO_HZ; hz += STEP_HZ) freqs.push(hz);
     const near = NEARBY_HZ / STEP_HZ;
     const level = freqs.map(() => 0); // in the slot with the strongest signal: 1 or more is a signal
     const usable = freqs.map(() => true);
-    const decoded = freqs.map((hz) => slots.some((s) => s.freqs.some((f) => Math.abs(f - hz) < SIGNAL_HZ)));
+    const decoded = freqs.map((hz) => overlapsDecode(slots, hz));
 
     for (const { rows } of slots) {
         // Every row is scaled to its own median, because the receiver's gain may vary.
@@ -80,7 +77,39 @@ export function findClearTxFreq({ slots, minFreq, binHz, current }) {
         const quietest = Math.min(...noises.slice(from, to + 1));
         noises.forEach((n, i) => { if ((i < from || i > to) && n < quietest * OUTSIDE_FILTER) usable[i] = false; });
     }
+    return { freqs, level, decoded, usable };
+}
 
+const overlapsDecode = (slots, hz) => slots.some((s) => s.freqs.some((f) => Math.abs(f - hz) < SIGNAL_HZ));
+
+/**
+ * Whether other stations were received on a transmit frequency. False if moving it by 10 Hz would
+ * be enough, so if findClearTxFreq() keeps a frequency, it is not occupied in the same slots.
+ * Outside 300 to 2650 Hz, only decoded signals count.
+ * @param {object} input see findClearTxFreq
+ * @param {number} hz
+ */
+export function isOccupied(input, hz) {
+    const around = [hz - STEP_HZ, hz, hz + STEP_HZ];
+    if (!input.slots.length || !around.every((f) => overlapsDecode(input.slots, f) || (f >= SEARCH_FROM_HZ && f <= SEARCH_TO_HZ))) return false;
+    const { level } = findSignals(input);
+    return around.every((f) => overlapsDecode(input.slots, f) || level[Math.round((f - SEARCH_FROM_HZ) / STEP_HZ)] >= OCCUPIED_LEVEL);
+}
+
+/**
+ * A transmit frequency without signals in any of the given slots: the middle of the widest gap.
+ * @param {object} input
+ * @param {Array<{rows: Uint8Array[], freqs: number[]}>} input.slots waterfall rows (values in half
+ *   dB) and decoded frequencies of the slots to look at; leave out the slots I transmitted in
+ * @param {number} input.minFreq frequency of a row's first value
+ * @param {number} input.binHz distance between a row's values
+ * @param {number} input.current my transmit frequency now
+ * @returns {{hz: number, result: 'moved'|'kept'|'busy'}|null} 'kept': the current frequency is
+ *   clear; 'busy': there is no clear one, and hz has the weakest signals. Null without slots.
+ */
+export function findClearTxFreq({ slots, minFreq, binHz, current }) {
+    if (!slots.length) return null;
+    const { freqs, level, decoded, usable } = findSignals({ slots, minFreq, binHz });
     const clear = freqs.map((_, i) => usable[i] && !decoded[i] && level[i] < 1);
     let best = null; // the longest run of clear frequencies
     let own = null;  // the run that has the current frequency

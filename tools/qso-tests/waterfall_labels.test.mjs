@@ -1,7 +1,7 @@
 // Waterfall message labels: inside their slot and the canvas, without overlaps.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { placeLabels } from '../../docs/qso/waterfall.js';
+import { labelsAll, placeLabels } from '../../docs/qso/waterfall.js';
 
 const overlap = (a, b) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
 
@@ -35,4 +35,11 @@ test('a message to my call gets the only space', () => {
     const s = (text, x0, first) => ({ text, x0, x1: x0 + 6, y: 0, textWidth: 80, first });
     const labels = placeLabels([s('CQ', 10), s('to me', 40, true)], { width: 329, top: 0, bottom: 16 });
     assert.deepEqual(labels.map((l) => l.text), ['to me']);
+});
+
+test('all messages are labelled on a wide screen, and on a phone only after zooming in', () => {
+    assert.equal(labelsAll(1038, 2806), true);
+    assert.equal(labelsAll(700, 2806), true);
+    assert.equal(labelsAll(314, 2806), false);
+    assert.equal(labelsAll(314, 1403), true); // + pressed once
 });
