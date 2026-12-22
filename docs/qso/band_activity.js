@@ -107,7 +107,7 @@ export class BandActivity {
             const cells = [
                 s.time ?? '',
                 d.snr == null ? '' : String(Math.round(d.snr)),
-                d.dt.toFixed(1),
+                d.dt.toFixed(1).replace(/^-0\.0$/, '0.0'),
                 String(Math.round(d.freqHz)),
                 d.text,
             ];
@@ -160,12 +160,16 @@ export class BandActivity {
         this.answerRow.scrollIntoView({ block: 'nearest' }); // the end of the list box may hide it
     }
 
-    /** What the Answer button under the selected message says, and why it is disabled, if it is. */
+    /**
+     * What the Answer button under the selected message says, and what is missing if it is disabled.
+     * @param {string} label
+     * @param {Node|null} blocker
+     */
     setAnswer(label, blocker) {
         const button = this.answerRow.querySelector('button');
         button.textContent = label;
         button.disabled = !!blocker;
-        this.answerRow.querySelector('.tx-blocker').textContent = blocker ?? '';
+        this.answerRow.querySelector('.tx-blocker').replaceChildren(...(blocker ? [blocker] : []));
     }
 
     clear() {

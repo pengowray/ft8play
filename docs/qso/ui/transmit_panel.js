@@ -21,17 +21,33 @@ const STATE_TEXT = {
     [STATE.DONE]: (s) => `QSO with ${s.dxCall} complete, added to the log`,
 };
 
+// What is missing (see QsoController.blocker): the field to fill in, and the text.
+const BLOCKED = {
+    call: { field: 'my-call', text: (action) => `Enter My call to ${action}` },
+    grid: { field: 'my-grid', text: (action) => `Enter My grid, such as FN42, to ${action}` },
+};
+
+/** The text for what is missing, as a button that goes to the field; or null. */
+function blockerLink(blocker, action) {
+    if (!blocker) return null;
+    const { field, text } = BLOCKED[blocker];
+    const button = Object.assign(document.createElement('button'), { type: 'button', className: 'link', textContent: text(action) });
+    button.addEventListener('click', () => $(field).focus()); // also scrolls to it
+    return button;
+}
+
 export class TransmitPanel {
     /**
      * @param {{clock: import('../slot_clock.js').SlotClock, transmitter: import('../tx.js').Transmitter,
      *          qso: import('../qso_controller.js').QsoController, radio: import('../radio/radio_control.js').RadioControl,
      *          testMode: () => boolean, waterfall: import('../waterfall.js').Waterfall,
-     *          onError: (message: string) => void, onAnswerChange: (label: string, blocker: string|null) => void}} options
-     *   onAnswerChange: what the Answer button says for the selected message, and why it is disabled
+     *          onError: (message: string) => void, onAnswerChange: (label: string, blocker: Node|null) => void}} options
+     *   onAnswerChange: what the Answer button says for the selected message, and what is missing if it is disabled
      */
     constructor({ clock, transmitter, qso, radio, testMode, waterfall, onError, onAnswerChange }) {
         Object.assign(this, { clock, transmitter, qso, radio, testMode, waterfall, onError, onAnswerChange });
         this.selectedDecode = null;
+        this.answered = null; // the last decode answered
         this.setUpSettings();
         this.setUpButtons();
         qso.addEventListener('change', () => this.render());
@@ -91,18 +107,17 @@ export class TransmitPanel {
 
     setUpButtons() {
         const { transmitter, qso } = this;
-        $('tx-enable').addEventListener('change', async (e) => {
-            if (e.target.checked && !qso.blocker() && transmitter.output === SOUND_CARD) {
+        $('tx-enable').addEventListener('click', async () => {
+            const enable = !qso.enabled;
+            if (enable && transmitter.output === SOUND_CARD) {
                 try {
                     await transmitter.ensureAudio();
                 } catch (err) {
                     this.onError(`Audio output failed, transmit not enabled: ${err.message}`);
-                    e.target.checked = false;
+                    return;
                 }
             }
-            qso.setEnabled(e.target.checked);
-            e.target.checked = qso.enabled;
-            this.render();
+            qso.setEnabled(enable);
         });
         $('call-cq').addEventListener('click', () => qso.callCq({ even: $('tx-parity').value === 'even' }));
         $('answer').addEventListener('click', () => this.answerSelected());
@@ -120,7 +135,6 @@ export class TransmitPanel {
     /** Stops any transmission now and turns Enable transmit off. */
     halt() {
         this.qso.halt();
-        $('tx-enable').checked = false;
     }
 
     /** A decoded message chosen in Band activity (null to clear). */
@@ -132,6 +146,7 @@ export class TransmitPanel {
     answerSelected() {
         const d = this.selectedDecode;
         if (!d || this.qso.blocker()) return; // the reason is shown beside the Answer button
+        this.answered = d;
         if (!this.qso.answer(d)) this.onError(`Can't answer "${d.text}": the sender's full callsign isn't in the message.`);
     }
 
@@ -144,13 +159,12 @@ export class TransmitPanel {
             // Nothing is being sent, so don't say "calling".
             if (qso.state === STATE.CQ) state = 'CQ ready to send';
             if (qso.state === STATE.CALLING) state = `Call to ${seq.dxCall} ready to send`;
-            state += ' · Enable transmit is off';
+            if (qso.state !== STATE.CQ && qso.state !== STATE.CALLING) state += ' · transmit is off';
         }
         $('qso-state').textContent = state;
 
         const blocker = qso.blocker();
-        $('tx-blocker').textContent = blocker ?? (qso.enabled || !qso.next ? '' : 'Tick Enable transmit to send the next message.');
-        $('tx-enable').checked = qso.enabled;
+        document.querySelector('.qso .tx-blocker').replaceChildren(...(blocker ? [blockerLink(blocker, 'transmit')] : []));
         $('call-cq').disabled = !!blocker;
         const answer = $('answer');
         const d = this.selectedDecode;
@@ -158,7 +172,18 @@ export class TransmitPanel {
         answer.hidden = !d;
         answer.textContent = dx ? `Answer ${dx.replace(/[<>]/g, '')}` : 'Answer';
         answer.disabled = !!blocker;
-        this.onAnswerChange(answer.textContent, blocker);
+        this.onAnswerChange(answer.textContent, blockerLink(blocker, 'answer'));
+
+        // One filled button at a time: Answer for a newly selected message, then Enable transmit
+        // while a message is waiting to be sent.
+        const toAnswer = !!d && d !== this.answered;
+        answer.classList.toggle('primary', toAnswer);
+        const enable = $('tx-enable');
+        enable.textContent = qso.enabled ? 'Transmit enabled' : 'Enable transmit';
+        enable.title = qso.enabled ? 'Press to turn transmit off' : '';
+        enable.setAttribute('aria-pressed', String(qso.enabled));
+        enable.disabled = !!blocker && !qso.enabled;
+        enable.classList.toggle('primary', !qso.enabled && !!qso.next && !toAnswer);
         $('stop-qso').hidden = !seq || qso.state === STATE.IDLE || qso.state === STATE.DONE;
         $('stop-qso').textContent = qso.state === STATE.CQ ? 'Stop CQ' : 'Stop QSO';
         if (seq?.txEven != null) $('tx-parity').value = seq.txEven ? 'even' : 'odd';

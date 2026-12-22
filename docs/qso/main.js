@@ -43,8 +43,8 @@ const bandActivity = new BandActivity(document.querySelector('.band-activity'), 
     onPick: (d) => { transmit.select(d); transmit.answerSelected(); },
     onAnswer: () => {
         transmit.answerSelected();
-        // The next step is to tick Enable transmit, in the panel below the list.
-        if (qso.next && !qso.enabled) document.querySelector('.qso').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        // The next step is Enable transmit, in the panel below the list.
+        if (qso.next && !qso.enabled) $('tx-enable').scrollIntoView({ block: 'center', behavior: 'smooth' });
     },
 });
 new RadioPanel({ radio, dial, onError });

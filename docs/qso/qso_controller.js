@@ -44,10 +44,10 @@ export class QsoController extends EventTarget {
         this.changed();
     }
 
-    /** Why transmitting can't be enabled, or null if it can. */
+    /** What must be entered before transmit can be enabled: 'call', 'grid', or null if nothing. */
     blocker() {
-        if (!this.myCall) return 'Enter your callsign to enable transmit';
-        if (!/^[A-R]{2}\d{2}([A-X]{2})?$/.test(this.myGrid)) return 'Enter your grid, such as FN42, to enable transmit';
+        if (!this.myCall) return 'call';
+        if (!/^[A-R]{2}\d{2}([A-X]{2})?$/.test(this.myGrid)) return 'grid';
         return null;
     }
 

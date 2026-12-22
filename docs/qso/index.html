@@ -135,7 +135,7 @@
             </thead>
         </table>
         </div>
-        <template><tr class="ba-answer"><td colspan="5"><button type="button" class="primary"></button> <span class="tx-blocker"></span></td></tr></template>
+        <template><tr class="ba-answer"><td colspan="5"><button type="button" class="primary"></button><p class="tx-blocker"></p></td></tr></template>
         <p class="ba-empty">No messages decoded yet. Messages appear at the end of each 15 s slot.</p>
         <p class="help">To answer a station, select its message and press Answer<span class="mouse-only">, or double-click the message</span>.</p>
     </section>
@@ -148,16 +148,18 @@
         </div>
         <p class="help station-help">My call and My grid are saved in this browser only.</p>
         <p id="qso-state" class="qso-state">Not in a QSO</p>
+        <div class="tx-main">
+            <button type="button" id="tx-enable" class="tx-enable" aria-pressed="false">Enable transmit</button>
+            <button type="button" class="halt" data-halt>Halt TX</button>
+        </div>
+        <p class="tx-blocker"></p>
         <div class="qso-actions">
             <button type="button" id="call-cq">Call CQ</button>
             <button type="button" id="answer" hidden></button>
             <button type="button" id="stop-qso" title="Stops the QSO and any transmission now. Transmit stays enabled." hidden>Stop QSO</button>
-            <button type="button" class="halt" data-halt>Halt TX</button>
         </div>
         <ol id="tx-messages" class="tx-messages" aria-label="Messages for this QSO"></ol>
         <div class="tx-settings">
-            <label class="tx-enable"><input type="checkbox" id="tx-enable"> Enable transmit</label>
-            <p id="tx-blocker" class="tx-blocker"></p>
             <label>TX frequency <span><input type="number" id="tx-freq" min="200" max="2950" step="10" value="1500"> Hz</span></label>
             <label>Transmit in <select id="tx-parity">
                 <option value="even">Even slots (:00, :30)</option>
