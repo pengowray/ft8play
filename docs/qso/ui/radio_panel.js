@@ -13,17 +13,21 @@ export class RadioPanel {
      */
     constructor({ radio, dial, onError }) {
         this.radio = radio;
+        // Why Connect failed, shown here. Other radio errors go to onError (the receive status line).
+        this.connectError = '';
         this.method = $('radio-method');
         this.method.value = store.get('radioMethod', 'vox');
         $('radio-baud').value = store.get('radioBaud', '115200');
 
-        this.method.addEventListener('change', () => { store.set('radioMethod', this.method.value); this.render(); });
+        this.method.addEventListener('change', () => { this.connectError = ''; store.set('radioMethod', this.method.value); this.render(); });
         $('radio-baud').addEventListener('change', (e) => store.set('radioBaud', e.target.value));
         $('radio-connect').addEventListener('click', async () => {
+            this.connectError = '';
             try {
                 await radio.connect(this.method.value, { baudRate: Number($('radio-baud').value) });
             } catch (err) {
-                onError(`Radio: ${err.message}`);
+                this.connectError = err.message;
+                this.render();
             }
         });
         $('radio-disconnect').addEventListener('click', () => radio.disconnect());
@@ -69,7 +73,10 @@ export class RadioPanel {
         else if (method === 'cat') help = 'Choose the radio\'s serial port. A QMX has up to three serial ports; choose the first. The page sets the radio to Digi mode (QMX) or upper sideband (other radios) and switches it between transmit and receive with the TX; and RX; commands. To change the radio\'s frequency, use the Dial frequency list in the Audio input section.';
         else if (method === 'trusdx') help = 'Tunes the (tr)uSDX, sets it to upper sideband and switches it between transmit and receive, over the same USB cable as the audio. The radio stays connected after you press Stop receiving, and its speaker stays off until you press Disconnect.';
         else help = `Keys PTT by turning on the serial port's ${method.toUpperCase()} line while transmitting.`;
-        $('radio-help').textContent = radio.error ? `${radio.error} ${help}` : help;
+        $('radio-help').textContent = help;
+        if (connected || radio.connecting) this.connectError = '';
+        $('radio-error').textContent = this.connectError;
+        $('radio-error').hidden = !this.connectError;
     }
 }
 
@@ -99,8 +106,10 @@ export function connectPtt({ transmitter, radio, testMode, halt, onError }) {
         halt();
         onError(e.detail.message);
     });
-    // Closing the page during a transmission: halt it, and have the browser ask before closing,
-    // which gives the radio time to switch back to receive.
+    // Closing the page during a transmission: halt it, and have the browser ask before closing.
+    // The page is paused while the browser asks, so the normal unkeying may not run, but the
+    // audio already sent plays out. If the user leaves, pagehide sends RX; after that pause, which
+    // a (tr)uSDX needs (see trusdx_stream.js). Not yet tested with a real browser close or radio.
     window.addEventListener('beforeunload', (e) => {
         if (!radio.pttOn) return;
         halt();

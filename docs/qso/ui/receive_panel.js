@@ -84,6 +84,7 @@ export class ReceivePanel extends EventTarget {
         if (saved) saved.checked = true;
         document.querySelectorAll('input[name="source"]').forEach((r) => r.addEventListener('change', async () => {
             await this.stop();
+            this.error = ''; // it was about the previous input
             store.set('source', this.selectedKind);
             this.render();
         }));

@@ -224,7 +224,7 @@ button.halt { background: #b42318; color: #fff; border-color: #b42318; font-weig
 .log-head h2 { margin: 0; }
 .log-count { color: var(--muted); font-size: 13px; }
 .log-actions { display: flex; gap: 16px; margin-left: auto; }
-.log-error { color: var(--error); font-weight: 600; margin: 0 0 6px; }
+.log-error, .panel-error { color: var(--error); font-weight: 600; margin: 0 0 6px; }
 /* Six columns don't fit a phone; the table scrolls sideways instead of the page. */
 .log-scroll { overflow-x: auto; }
 .log table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
@@ -236,6 +236,7 @@ button.halt { background: #b42318; color: #fff; border-color: #b42318; font-weig
 
 /* Radio control */
 .radio summary { cursor: pointer; font-weight: 600; }
+.panel-error { margin-top: 8px; }
 .radio-fields { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 10px; }
 .radio-fields label { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 14px; max-width: 100%; }
 /* A list is as wide as its longest option; on a phone that is wider than the screen. */

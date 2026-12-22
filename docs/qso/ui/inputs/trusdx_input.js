@@ -58,6 +58,6 @@ export class TrusdxInput {
     }
 
     startError(err) {
-        return err.name === 'NotFoundError' ? TEXT.noPort : null;
+        return err.name === 'NotFoundError' ? TEXT.noPort : err.message; // radio control's messages are complete
     }
 }
