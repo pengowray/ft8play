@@ -186,7 +186,7 @@ test('the radio is not keyed when it is not sending audio', async (t) => {
     const { port, stream } = await connected(t);
     port.stopSignals();
     await sleep(1100);
-    await assert.rejects(stream.key(true), /not switched to transmit/);
+    await assert.rejects(stream.key(true), /no receive audio/);
     assert.equal(port.transmissions.length, 0);
 });
 

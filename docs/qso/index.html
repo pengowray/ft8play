@@ -53,6 +53,7 @@
             <span class="source-label" id="source-label">Audio input</span>
             <div class="source" role="radiogroup" aria-labelledby="source-label">
                 <label><input type="radio" name="source" value="soundcard"> Sound card</label>
+                <label><input type="radio" name="source" value="trusdx"> (tr)uSDX</label>
                 <label><input type="radio" name="source" value="rtlsdr"> <span class="nowrap">RTL-SDR</span></label>
                 <label><input type="radio" name="source" value="test" checked> Test signals</label>
                 <label><input type="radio" name="source" value="file"> Audio file</label>
@@ -83,7 +84,8 @@
         <div class="radio-fields">
             <label>PTT and frequency <select id="radio-method">
                 <option value="vox">None: the radio keys itself (VOX)</option>
-                <option value="cat">CAT with Kenwood TS-480 commands: QMX, (tr)uSDX and others</option>
+                <option value="cat">CAT only, Kenwood TS-480 commands: QMX, (tr)uSDX and others</option>
+                <option value="trusdx">(tr)uSDX: audio and CAT over USB</option>
                 <option value="rts">RTS line (Digirig and similar)</option>
                 <option value="dtr">DTR line</option>
             </select></label>
@@ -150,7 +152,7 @@
                 <option value="even">Even slots (:00, :30)</option>
                 <option value="odd">Odd slots (:15, :45)</option>
             </select></label>
-            <label>Audio output <select id="tx-output"><option value="">Default output</option></select></label>
+            <label id="tx-output-field">Audio output <select id="tx-output"><option value="">Default output</option></select></label>
             <label>Output level <input type="range" id="tx-level" min="0" max="1" step="0.05" value="0.5"></label>
         </div>
         <p id="tx-help" class="help"></p>

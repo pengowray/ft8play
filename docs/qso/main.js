@@ -2,13 +2,13 @@
 // radio control, and connects them to the page's panels (ui/*.js).
 //
 // URL options: ?fake-rtlsdr  simulated RTL-SDR, for testing without one
-//              ?fake-radio   simulated QMX on a pretend serial port
+//              ?fake-radio   simulated QMX or (tr)uSDX on a pretend serial port
 
 import { SlotClock } from './slot_clock.js';
 import { RxPipeline } from './rx_pipeline.js';
 import { Waterfall } from './waterfall.js';
 import { BandActivity, utcTime } from './band_activity.js';
-import { Transmitter } from './tx.js';
+import { Transmitter, SOUND_CARD } from './tx.js';
 import { QsoController } from './qso_controller.js';
 import { RadioControl } from './radio/radio_control.js';
 import { $, store } from './ui/dom.js';
@@ -27,10 +27,10 @@ const pipeline = new RxPipeline({ clock });
 const waterfall = new Waterfall(document.querySelector('.waterfall'));
 const transmitter = new Transmitter({ clock });
 const qso = new QsoController({ clock, transmitter });
-const radio = new RadioControl({ fake: params.has('fake-radio') });
+const radio = new RadioControl({ fake: params.has('fake-radio'), clock });
 const dial = new Dial();
 
-const receive = new ReceivePanel({ clock, pipeline, dial, cat: () => !!radio.radio, fakeRtl: params.has('fake-rtlsdr') });
+const receive = new ReceivePanel({ clock, pipeline, dial, radio, fakeRtl: params.has('fake-rtlsdr') });
 const onError = (message) => receive.showError(message);
 const testMode = () => receive.testMode;
 const transmit = new TransmitPanel({ clock, transmitter, qso, radio, testMode, waterfall, onError });
@@ -84,18 +84,18 @@ pipeline.addEventListener('decodes', (e) => {
 });
 pipeline.addEventListener('error', (e) => onError(`Decoder error: ${e.detail.message}`));
 
-// In test mode, transmissions go to the simulated band instead of the sound card.
-// Entering or leaving test mode halts transmitting, so a QSO with the simulated station
-// can't carry on over the air (or the other way round).
-let wasTestMode = false;
-receive.addEventListener('change', () => {
-    if (receive.testMode !== wasTestMode) {
-        wasTestMode = receive.testMode;
-        transmit.halt();
-    }
-    transmitter.useSoundCard = !receive.testMode;
-    transmit.render();
-});
+// Transmit audio goes to the simulated band in test mode, to a (tr)uSDX over its USB cable when
+// it is connected that way, or else to the sound card. When that changes, transmitting halts, so
+// a QSO with the simulated station can't carry on over the air (or the other way round), and a
+// (tr)uSDX that disconnects doesn't leave the page playing FT8 through the computer's speakers.
+function chooseTxOutput() {
+    const output = receive.testMode ? null : radio.stream ?? SOUND_CARD;
+    if (output === transmitter.output) return;
+    transmit.halt();
+    transmitter.output = output;
+}
+receive.addEventListener('change', () => { chooseTxOutput(); transmit.render(); });
+radio.addEventListener('change', chooseTxOutput);
 transmitter.addLoopback((tx) => { if (receive.testMode) receive.source.hear(tx); });
 
 // ---- Log ----

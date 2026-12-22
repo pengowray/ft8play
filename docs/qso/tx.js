@@ -16,9 +16,12 @@
 import { wsjtxEncode } from '../wsjtx/wsjtx_engine.js';
 import { bitsToTones, genFt8Wave } from './ft8_wave.js';
 import { txDurationSeconds } from './modes.js';
+import { after } from './timers.js';
 
 const PTT_TAIL_MS = 100;        // keep PTT on this long after the audio ends
 const LATE_START_MARGIN_MS = 150; // time needed to start audio when starting late
+
+export const SOUND_CARD = 'sound card';
 
 export class Transmitter extends EventTarget {
     /**
@@ -34,7 +37,11 @@ export class Transmitter extends EventTarget {
         this.outputDeviceId = '';
         this.current = null;         // the scheduled or active transmission
         this.listeners = [];         // test sinks: (transmission) => void, see addLoopback()
-        this.useSoundCard = true;
+        /**
+         * Where transmit audio goes: SOUND_CARD; null for nowhere (test mode); or an object that
+         * plays it itself, such as TrusdxStream: { sampleRate, book({ samples, startsAt, level }) }.
+         */
+        this.output = SOUND_CARD;
     }
 
     /**
@@ -102,7 +109,8 @@ export class Transmitter extends EventTarget {
 
         for (const listener of this.listeners) listener(tx);
 
-        if (this.useSoundCard) {
+        const { output } = this;
+        if (output === SOUND_CARD) {
             await this.ensureAudio();
             const ctx = this.context;
             const wave = genFt8Wave(prepared.tones, { sampleRate: ctx.sampleRate, f0: freqHz, symbolSeconds: this.mode.symbolSeconds });
@@ -113,8 +121,16 @@ export class Transmitter extends EventTarget {
             source.connect(this.gain);
             source.start(this.contextTime(audioStart));
             tx.nodes.push(source);
+        } else if (output) {
+            const { sampleRate } = output;
+            output.book({
+                samples: genFt8Wave(prepared.tones, { sampleRate, f0: freqHz, symbolSeconds: this.mode.symbolSeconds }),
+                startsAt: this.clock.toDeviceTime(audioStart),
+                level: () => this.level,
+            });
         }
-        // Event timers on the audio clock (silent sources that end at the right moments).
+        // With a sound card, event timers run on the audio clock (silent sources that end at the
+        // right moments).
         this.at(slotStart, () => this.emit('ptton', tx));
         this.at(audioStart, () => this.emit('audiostart', tx));
         this.at(audioEnd + PTT_TAIL_MS, () => this.finish(tx));
@@ -151,10 +167,10 @@ export class Transmitter extends EventTarget {
         return ctx.currentTime + (deviceMs - Date.now()) / 1000 - (ctx.outputLatency || ctx.baseLatency || 0);
     }
 
-    /** Runs fn at a corrected clock time: on the audio clock if there is one, else with a timer. */
+    /** Runs fn at a corrected clock time: on the audio clock with a sound card, else with a timer. */
     at(ms, fn) {
         const tx = this.current;
-        if (this.context && this.useSoundCard) {
+        if (this.context && this.output === SOUND_CARD) {
             const node = this.context.createConstantSource();
             node.offset.value = 0;
             node.connect(this.gain);
@@ -163,8 +179,8 @@ export class Transmitter extends EventTarget {
             node.stop(Math.max(this.context.currentTime, this.contextTime(ms)));
             tx.nodes.push(node);
         } else {
-            const timer = setTimeout(() => { if (!tx.halted) fn(); }, Math.max(0, ms - this.clock.now()));
-            tx.nodes.push({ stop: () => clearTimeout(timer) });
+            const cancel = after(Math.max(0, ms - this.clock.now()), () => { if (!tx.halted) fn(); });
+            tx.nodes.push({ stop: cancel });
         }
     }
 

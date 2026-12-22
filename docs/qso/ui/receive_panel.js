@@ -1,5 +1,5 @@
-// Receive panel: chooses where audio comes from (sound card, RTL-SDR, test signals or an
-// audio file), starts and stops it, and shows the receive status line and input level.
+// Receive panel: chooses where audio comes from (sound card, (tr)uSDX, RTL-SDR, test
+// signals or an audio file), starts and stops it, and shows the receive status line and input level.
 // The status line also shows errors from the other panels (see showError).
 //
 // Each input is a module in ui/inputs/ with the same shape: kind, realSignals, help,
@@ -10,6 +10,7 @@
 // Events: 'change' when a source starts or stops.
 
 import { SoundCardInput } from './inputs/sound_card_input.js';
+import { TrusdxInput } from './inputs/trusdx_input.js';
 import { RtlSdrInput } from './inputs/rtlsdr_input.js';
 import { TestSignalsInput } from './inputs/test_input.js';
 import { AudioFileInput } from './inputs/file_input.js';
@@ -19,17 +20,19 @@ import { $, store } from './dom.js';
 export class ReceivePanel extends EventTarget {
     /**
      * @param {{clock: import('../slot_clock.js').SlotClock, pipeline: import('../rx_pipeline.js').RxPipeline,
-     *          dial: import('../dial.js').Dial, cat: () => boolean, fakeRtl?: boolean}} options
-     *   cat: true while radio control (CAT) reads and sets the radio's frequency
+     *          dial: import('../dial.js').Dial, radio: import('../radio/radio_control.js').RadioControl,
+     *          fakeRtl?: boolean}} options
      *   fakeRtl: use a simulated RTL-SDR (?fake-rtlsdr)
      */
-    constructor({ clock, pipeline, dial, cat, fakeRtl = false }) {
+    constructor({ clock, pipeline, dial, radio, fakeRtl = false }) {
         super();
+        const cat = () => !!radio.radio; // radio control reads and sets the radio's frequency
         this.clock = clock;
         this.pipeline = pipeline;
         this.source = null;       // running live source
         this.kind = null;         // kind of the running input
         this.error = '';
+        this.starting = false;    // connecting to the chosen input
 
         const running = (kind) => () => (this.kind === kind ? this.source : null);
         this.inputs = {
@@ -37,6 +40,7 @@ export class ReceivePanel extends EventTarget {
                 dial, cat,
                 restart: async () => { if (this.kind === 'soundcard') { await this.stop(); await this.start(); } },
             }),
+            trusdx: new TrusdxInput({ radio, setState: (text) => this.setState(text) }),
             rtlsdr: new RtlSdrInput({ dial, fake: fakeRtl, running: running('rtlsdr'), changed: () => this.render() }),
             test: new TestSignalsInput(),
             file: new AudioFileInput({
@@ -47,8 +51,8 @@ export class ReceivePanel extends EventTarget {
         };
 
         this.dialControl = new DialControl({ dial, cat });
-        // The sound card's status line shows the dial frequency.
-        dial.addEventListener('change', () => { if (this.kind === 'soundcard') this.render(); });
+        // The status line shows the dial frequency.
+        dial.addEventListener('change', () => { if (this.kind === 'soundcard' || this.kind === 'trusdx') this.render(); });
         this.setUpSourceChoice();
         $('rx-toggle').addEventListener('click', async () => {
             if (this.input.opensFile) { this.input.open(); return; }
@@ -89,6 +93,8 @@ export class ReceivePanel extends EventTarget {
         this.error = '';
         const input = this.input;
         const { clock, pipeline } = this;
+        this.starting = true;
+        this.renderStartButton();
         try {
             await pipeline.start();
             const onAudio = (samples, startTime) => pipeline.pushAudio(samples, startTime);
@@ -100,6 +106,7 @@ export class ReceivePanel extends EventTarget {
             this.kind = null;
             this.showError(input.startError(err) ?? `Could not start receiving: ${err.message}`);
         }
+        this.starting = false;
         this.render();
     }
 
@@ -129,13 +136,21 @@ export class ReceivePanel extends EventTarget {
         const input = this.input;
         for (const i of Object.values(this.inputs)) i.show(i === input);
         this.renderDialChoice();
-        $('rx-toggle').textContent = input.opensFile ? 'Open audio file…' : source ? 'Stop receiving' : 'Start receiving';
+        this.renderStartButton();
         $('level-wrap').hidden = !source;
 
+        if (this.starting && !this.error) return; // the input shows its own progress
         if (this.error) this.setState(this.error, 'error');
         else if (source) this.setState(this.inputs[this.kind].status(source), 'running');
         else if (!input.opensFile) this.setState('Not receiving');
         this.dispatchEvent(new CustomEvent('change'));
+    }
+
+    /** Start or Stop. While an input is connecting, neither it nor the input choice can be pressed. */
+    renderStartButton() {
+        $('rx-toggle').textContent = this.input.opensFile ? 'Open audio file…' : this.source ? 'Stop receiving' : 'Start receiving';
+        $('rx-toggle').disabled = this.starting;
+        document.querySelector('.source').inert = this.starting;
     }
 
     /** The Dial frequency list and help, which depend on radio control (called when it changes). */

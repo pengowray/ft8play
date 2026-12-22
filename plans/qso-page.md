@@ -6,27 +6,30 @@ Built so far:
 - Receive: ft8_lib's decoder in wasm (`docs/ft8_rx.js`, checked against native ft8_lib on 69 recordings), slot clock with DT-based correction, inputs from a sound card, an RTL-SDR (WebUSB, `docs/vendor/webrtlsdr`), test signals, or an audio file; zoomable waterfall with decode labels; band activity.
 - Transmit: `gen_ft8wave` port, transmitter scheduled on the AudioContext clock, WSJT-X-style sequencer (Tx1 to Tx6), controller that books messages per slot, transmit panel and log; Enable transmit per session, Halt TX (button, banner, Escape).
 - Radio control: Web Serial with Kenwood TS-480 CAT (QMX, (tr)uSDX) or RTS/DTR PTT.
+- (tr)uSDX over one USB cable: receive audio, transmit audio and CAT on the same serial port (`docs/qso/radio/trusdx_stream.js`; the facts it relies on and their sources are in its header comment). The connection belongs to Radio control; the (tr)uSDX audio input connects it if needed. Transmit audio goes to `Transmitter.output`, which is the sound card, the (tr)uSDX, or nothing (test mode).
 - Log: saved in the browser (localStorage, `docs/qso/logbook.js`) and downloaded as ADIF (`docs/qso/adif.js`). Test-mode QSOs are shown but never saved or exported. The plan said IndexedDB; a JSON list in localStorage is enough for thousands of QSOs and needs no async code or schema versions. A QSO that fails to save stays pending and is saved with the next one.
 - Clock: automatic correction from decoded DTs, or a manual correction (popover on the header's clock status).
 - Sound card input: the AudioContext runs at the device rate and `docs/qso/dsp/resample.js` converts to 12 kHz, so Firefox (which won't resample a microphone into a 12 kHz context) should work.
-- Test doubles: `?fake-rtlsdr` (simulated stick), `?fake-radio` (simulated QMX), and test signals with a simulated station (WA9XYZ) that completes QSOs.
+- Test doubles: `?fake-rtlsdr` (simulated stick), `?fake-radio` (simulated QMX or (tr)uSDX), and test signals with a simulated station (WA9XYZ) that completes QSOs.
 - Dial frequency: one setting (`docs/qso/dial.js`, list in `docs/qso/ui/dial_control.js`) used by the RTL-SDR, the radio and the log. The user's choice tunes the radio (CAT) and the RTL-SDR; while CAT is connected the radio's own frequency becomes the dial and the RTL-SDR follows it. With a sound card and no CAT it starts unset and is only recorded in the log.
-- Receive panel: one module per input in `docs/qso/ui/inputs/` (sound card, RTL-SDR, test signals, audio file), all with the same shape, so a new input such as (tr)uSDX serial audio is one new module.
-- Node tests: `node --test "tools/qso-tests/*.test.mjs"` (slot clock, waveform, IQ to audio, resampler, sequencer, CAT, log and ADIF, dial).
+- Receive panel: one module per input in `docs/qso/ui/inputs/` (sound card, (tr)uSDX, RTL-SDR, test signals, audio file), all with the same shape, so a new input is one new module.
+- Node tests: `node --test "tools/qso-tests/*.test.mjs"` (slot clock, waveform, IQ to audio, resampler, sequencer, CAT, (tr)uSDX streaming, log and ADIF, dial).
 
 Known limits:
 - Untested with real hardware: sound card input and output, RTL-SDR, CAT and PTT. Nothing has been transmitted on air.
 - Firefox sound card input is untested. If no audio arrives, check first whether Firefox runs the input AudioWorkletNode, which has no outputs and isn't connected to the destination (one fix: give it an output and connect it). Firefox and Safari have no WebUSB or Web Serial, so no RTL-SDR or radio control there.
 - The SNR scale matches synthetic signals; comparing with current WSJT-X on the same recording is still to do.
 - The log is kept in one browser only; there is no import, no editing of a logged QSO, and no upload to LoTW, QRZ or Club Log (download the ADIF file and upload it).
-- (tr)uSDX audio over its serial port, HackRF, and the WebUSB CH340 driver for Android are not started.
+- (tr)uSDX USB audio is untested with a real radio. Check first: that the radio is back in receive after every transmission (the W5PL driver's author saw it stay keyed when the audio was too fast), that a second receiver hears clean audio (try Output level at 30 % first), and the DT of received signals (the radio's own delay isn't known).
+- HackRF and the WebUSB CH340 driver for Android are not started.
 - QMX: CAT command `TA` can set the transmitted tone directly in Digi mode. Sending FT8 that way would need no audio connection at all, which suits phones; worth trying.
 
 First real tests, in order (bench safety: transmit into a dummy load, never directly into an SDR input):
 1. RTL-SDR on 20 m or 40 m with a wire antenna: decodes should appear within two slots.
 2. QMX as the receive sound card: same, and compare decodes with WSJT-X.
 3. QMX transmit into a dummy load, with the second QMX (or the RTL-SDR, heavily attenuated) receiving: the page should decode its own signal at DT near 0.
-4. A real QSO.
+4. (tr)uSDX over USB: receive, then transmit into a dummy load at low power. Have a hand on its power switch the first time.
+5. A real QSO.
 
 Goal: a second page, `docs/qso/index.html` (served at `/qso/`), that can hold a complete FT8 QSO in the browser.
 Stage 1 uses audio only: a sound card or an SDR for receive, a sound card for transmit, manual PTT or VOX.
@@ -67,11 +70,11 @@ The FT8 code works on 12 kHz real audio with sample-accurate UTC timestamps. Eve
   - sound card (`getUserMedia`): any radio's audio output, or the QMX's USB sound card;
   - RTL-SDR over WebUSB: IQ samples, tuned to the dial frequency, mixed and filtered to the 0 to 3 kHz USB passband, decimated to 12 kHz;
   - HackRF over WebUSB: the same, from 8-bit IQ;
-  - (tr)uSDX audio over its serial port (about 7,825 Hz, resampled to 12 kHz).
+  - (tr)uSDX audio over its serial port (7,812.5 Hz, resampled to 12 kHz).
 - `TxSink`: takes the 79 tones (or samples) and a start time. Implementations:
   - sound card (`setSinkId` to pick the radio's USB sound card);
   - HackRF over WebUSB: FT8 generated directly as complex IQ at the RF offset, with no audio stage;
-  - (tr)uSDX audio over its serial port (about 11,520 Hz).
+  - (tr)uSDX audio over its serial port (10,473 Hz; the spec's 11,520 Hz can leave the radio keyed).
 
 Accurate timestamps matter: DT (time offset) is measured from them, and the slot clock uses DT to correct the device clock.
 
@@ -148,7 +151,7 @@ Same interface whichever option is used: `connect`, `setPtt(on)`, `getFrequency`
 
 **First: a hand-written Kenwood TS-480 module.** Both test transceivers use a subset of Kenwood TS-480 CAT (`FA00014074000;`, `TX;`, `RX;`, `MD...;`), so one small module covers all of them:
 - QMX: one USB cable gives a 24-bit 48 kHz USB sound card and up to three virtual COM ports. CAT commands end in `;` with no CR or LF; sending a CR switches that port to terminal mode, so never send one. QRP Labs adds its own commands on top of the TS-480 set (see the QMX CAT manual).
-- (tr)uSDX: TS-480 CAT emulation, plus receive and transmit audio streamed over the same serial port (the `UA` commands; about 7,825 Hz receive and 11,520 Hz transmit, according to the [truSDX-Linux](https://github.com/miltonics/truSDX-Linux) driver). Read that driver's source for the exact byte format before writing the module. This makes the whole radio work over one serial connection, with no sound card.
+- (tr)uSDX: TS-480 CAT emulation, plus receive and transmit audio streamed over the same serial port (the `UA` commands; about 7,825 Hz receive and 11,520 Hz transmit, according to the [truSDX-Linux](https://github.com/miltonics/truSDX-Linux) driver). This makes the whole radio work over one serial connection, with no sound card.
 
 **Later: Hamlib, for other people's radios.**
 - Option A, Hamlib compiled to wasm. [Hamlib](https://hamlib.github.io/) is the rig control library used by WSJT-X, JTDX, fldigi and most other ham software. It supports 300+ radios and handles each radio's quirks. The library is LGPL-2.1, compatible with this project's GPLv3 parts; linking it statically into wasm is fine as long as the source and build scripts are published. Hamlib's serial I/O is synchronous (file descriptors, termios, `select()` timeouts) and Web Serial is promise-based, so the bridge is a small Hamlib port backend whose read and write call JavaScript, made synchronous with Emscripten Asyncify or JSPI. Run it in a worker. I don't know of a maintained wasm build, so start with a spike: `rig_open`, `rig_set_freq`, `rig_get_freq`, `rig_set_ptt` for one radio.
@@ -221,7 +224,7 @@ docs/qso/sinks/audio_out.js, hackrf_tx.js
 docs/qso/log_adif.js
 docs/qso/radio/serial.js          (Web Serial / WebUSB fallback, RTS/DTR PTT)
 docs/qso/radio/kenwood.js         (QMX, (tr)uSDX)
-docs/qso/radio/trusdx_audio.js    (serial audio source and sink)
+docs/qso/radio/trusdx_stream.js   (serial audio, both ways)
 docs/qso/radio/hamlib/            (later)
 docs/qso/radio/rigctld.js         (later)
 ```
@@ -233,7 +236,7 @@ docs/qso/radio/rigctld.js         (later)
 3. ~~RTL-SDR source.~~ Done with a simulated stick; untested with a real one. Next: decode real FT8 off-air with a wire antenna, on desktop and on an Android phone.
 4. ~~TX: port `gen_ft8wave`, sound card sink, Kenwood CAT PTT.~~ Done; untested with a radio. Next: bench QSO between the two QMXs into dummy loads.
 5. ~~Sequencer with unit tests.~~ Done (simulated QSOs complete). Next: full bench QSO, then on-air once the antenna is up.
-6. (tr)uSDX: Kenwood CAT plus serial audio.
+6. ~~(tr)uSDX: Kenwood CAT plus serial audio.~~ Done with a simulated radio. Next: receive from a real one, then transmit into a dummy load.
 7. HackRF source and sink (bench only).
 8. Better decoder (MSHV port).
 9. Hamlib wasm spike, and the rigctld bridge, for other radios.

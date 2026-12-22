@@ -33,7 +33,7 @@ export class DialControl {
         dial.addEventListener('change', () => this.render(this.kind));
     }
 
-    /** @param {string} kind the chosen input: 'soundcard', 'rtlsdr', 'test' or 'file' */
+    /** @param {string} kind the chosen input: 'soundcard', 'trusdx', 'rtlsdr', 'test' or 'file' */
     render(kind) {
         this.kind = kind;
         const cat = this.cat();

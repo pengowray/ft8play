@@ -178,7 +178,7 @@ export class TrusdxStream {
         if (!this.keyWanted || this.keyed) return;
         if (Date.now() - this.lastAudio > 1000) {
             await this.link.send(';UA2;');
-            if (!await this.audioWithin(700)) throw new Error('the (tr)uSDX is not sending receive audio, so it was not switched to transmit');
+            if (!await this.audioWithin(700)) throw new Error('no receive audio from the (tr)uSDX, so it may not accept transmit audio either. Try again, and if the error repeats, turn the radio off and on.');
             if (!this.keyWanted) return;
         }
         this.txErrors = 0;

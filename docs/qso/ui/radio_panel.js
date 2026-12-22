@@ -43,29 +43,39 @@ export class RadioPanel {
 
     render() {
         const { radio } = this;
+        // The (tr)uSDX audio input connects the radio itself.
+        if ((radio.link || radio.connecting) && this.method.value !== radio.method) {
+            this.method.value = radio.method;
+            store.set('radioMethod', radio.method);
+        }
         const method = this.method.value;
         const usesPort = method !== 'vox';
-        const connected = !!radio.link;
+        const connected = !!radio.link && !radio.connecting;
         $('radio-connect').hidden = !usesPort || connected;
-        $('radio-connect').disabled = !RadioControl.available && !radio.fake;
         $('radio-disconnect').hidden = !connected;
-        $('radio-baud').parentElement.hidden = !usesPort;
+        // The (tr)uSDX's streaming works at one speed only.
+        $('radio-baud').parentElement.hidden = !usesPort || method === 'trusdx';
+        // The choices apply when connecting, so they can't be changed until Disconnect.
+        this.method.disabled = $('radio-baud').disabled = connected || radio.connecting;
+        $('radio-connect').disabled = radio.connecting || (!RadioControl.available && !radio.fake);
         const f = radio.frequency;
         $('radio-summary').textContent = method === 'vox' ? 'none (VOX)'
             : connected ? `${radio.label}${f ? ` · ${formatMHz(f)}` : ''}`
+            : radio.connecting ? 'connecting…'
             : 'not connected';
         let help = '';
         if (!RadioControl.available && !radio.fake && usesPort) help = 'This browser has no Web Serial. Use Chrome or Edge on a computer, or Chrome 148 or later on Android.';
         else if (method === 'vox') help = 'The page plays the transmit audio, and the radio\'s VOX must switch it to transmit. A QMX in Digi mode switches to transmit when audio arrives over USB.';
         else if (method === 'cat') help = 'Choose the radio\'s serial port. A QMX has up to three serial ports; choose the first. The page sets the radio to Digi mode (QMX) or upper sideband (other radios) and switches it between transmit and receive with the TX; and RX; commands. To change the radio\'s frequency, use the Dial frequency list in the Audio input section.';
+        else if (method === 'trusdx') help = 'Tunes the (tr)uSDX, sets it to upper sideband and switches it between transmit and receive, over the same USB cable as the audio. The radio stays connected after you press Stop receiving, and its speaker stays off until you press Disconnect.';
         else help = `Keys PTT by turning on the serial port's ${method.toUpperCase()} line while transmitting.`;
         $('radio-help').textContent = radio.error ? `${radio.error} ${help}` : help;
     }
 }
 
 /**
- * Keys the radio while the transmitter is on air. If the radio can't be keyed, transmitting
- * stops. In test mode the radio is never keyed: transmissions only go to the simulated band.
+ * Keys the radio while the transmitter is on air. If the radio can't be keyed, or its connection
+ * fails, transmitting stops. In test mode the radio is never keyed: transmissions only go to the simulated band.
  * @param {{transmitter: import('../tx.js').Transmitter, radio: RadioControl, testMode: () => boolean,
  *          halt: () => void, onError: (message: string) => void}} options
  */
@@ -85,5 +95,16 @@ export function connectPtt({ transmitter, radio, testMode, halt, onError }) {
             }
         }
     });
-    window.addEventListener('pagehide', () => { halt(); radio.ptt(false).catch(() => {}); });
+    radio.addEventListener('fault', (e) => {
+        halt();
+        onError(e.detail.message);
+    });
+    // Closing the page during a transmission: halt it, and have the browser ask before closing,
+    // which gives the radio time to switch back to receive.
+    window.addEventListener('beforeunload', (e) => {
+        if (!radio.pttOn) return;
+        halt();
+        e.preventDefault();
+    });
+    window.addEventListener('pagehide', () => { halt(); radio.unkeyNow(); });
 }

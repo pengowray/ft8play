@@ -16,6 +16,7 @@
     --bar-fill: #1f6feb;
     --bar-decode: #c98a00;
     --focus: #1f6feb;
+    --error: #c21f2b;
 }
 @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) {
@@ -35,6 +36,7 @@
         --bar-fill: #4c8dff;
         --bar-decode: #f0b429;
         --focus: #8ab4ff;
+        --error: #ff7b72;
     }
 }
 
@@ -63,6 +65,8 @@ h1 { font-size: 20px; margin: 0; }
 
 .clock { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .utc { font: 600 22px/1 ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-variant-numeric: tabular-nums; }
+/* Wide enough for "Even slot · 10.4 of 15 s", so the clock doesn't move as the text changes. */
+@media (min-width: 641px) { #slot-label { min-width: 11.5em; } }
 .slot { display: flex; align-items: center; gap: 8px; }
 .slot-bar { position: relative; width: 150px; height: 10px; background: var(--bar-bg); border-radius: 5px; overflow: hidden; }
 .slot-fill { height: 100%; width: 0; background: var(--bar-fill); }
@@ -129,7 +133,7 @@ button.quiet:hover:not(:disabled) { color: var(--text); text-decoration: underli
 /* Beside Start receiving, a bold "Not receiving" looked like a second button. */
 .rx-state:not(.running):not(.error) { font-weight: 400; color: var(--muted); }
 .rx-state.running::before { content: "● "; color: #2ea043; }
-.rx-state.error { color: #d1242f; }
+.rx-state.error { color: var(--error); }
 .level { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; }
 .level meter { width: 120px; }
 
@@ -175,7 +179,12 @@ button.quiet:hover:not(:disabled) { color: var(--text); text-decoration: underli
     .band-activity thead th:nth-child(3), .band-activity tbody td:nth-child(3) { display: none; }
     .band-activity tbody td.ba-none { display: table-cell; }
     .band-activity th, .band-activity td { padding: 3px 5px; }
-    .source label { padding: 8px 10px; }
+    /* Five inputs don't fit one row: two rows, with the gaps between buttons as the lines. */
+    .source { display: flex; flex-wrap: wrap; width: 100%; gap: 1px; background: var(--line); }
+    .source label { flex: 1 1 30%; justify-content: center; padding: 8px 6px; white-space: nowrap; background: var(--panel); }
+    .source label + label { border-left: 0; }
+    /* The unavailable look can't be opacity here, which would show the line colour behind it. */
+    .source label.unavailable { opacity: 1; color: var(--muted); }
     /* Let the start time (date, time) and dial frequency (band, MHz) wrap between their parts,
        so the six log columns fit, or nearly fit, a phone. */
     /* (".log table" selectors: the general .log rules come later in this file.) */
@@ -208,14 +217,14 @@ button.halt { background: #b42318; color: #fff; border-color: #b42318; font-weig
 .tx-settings label { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 14px; }
 .tx-settings label.tx-enable { justify-content: flex-start; font-weight: 600; font-size: 15px; }
 .tx-settings input[type="number"] { width: 6em; }
-.tx-blocker { margin: 0; color: #b42318; font-size: 13px; }
+.tx-blocker { margin: 0; color: var(--error); font-size: 13px; }
 .tx-blocker:empty { display: none; }
 .band-activity tbody tr.ba-selected td { outline: 2px solid var(--accent); outline-offset: -2px; }
 .log-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-bottom: 6px; }
 .log-head h2 { margin: 0; }
 .log-count { color: var(--muted); font-size: 13px; }
 .log-actions { display: flex; gap: 16px; margin-left: auto; }
-.log-error { color: #d1242f; font-weight: 600; margin: 0 0 6px; }
+.log-error { color: var(--error); font-weight: 600; margin: 0 0 6px; }
 /* Six columns don't fit a phone; the table scrolls sideways instead of the page. */
 .log-scroll { overflow-x: auto; }
 .log table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }

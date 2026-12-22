@@ -18,10 +18,11 @@ import { sleep } from '../timers.js';
 
 const TEXT = {
     noPort: 'No serial port was chosen. Press Connect and choose the radio\'s port.',
-    lost: 'The serial connection to the radio was lost. Check the USB cable, then connect again.',
-    noAnswer: 'The (tr)uSDX did not answer. Check that you chose its serial port and that no other program is using it. USB audio needs firmware 2.00u or later.',
-    silent: 'The (tr)uSDX stopped sending audio. If it is still transmitting, turn it off. Otherwise turn it off and on, then connect again.',
-    txRejected: 'The (tr)uSDX did not accept the transmit audio, so the transmission was stopped.',
+    portBusy: 'Could not open the serial port. Close other programs that may be using the port, such as WSJT-X or a (tr)uSDX driver, then try again.',
+    lost: 'USB connection to the radio lost. Check that the cable is plugged in and the radio is on, then connect again.',
+    noAnswer: 'The (tr)uSDX did not answer or sent no audio. Check that you chose the right serial port and that the radio has firmware 2.00u or later.',
+    silent: 'The (tr)uSDX stopped sending audio, and restarting the audio failed. Turn the radio off and on now: it may have crashed, and in rare cases it may be stuck transmitting.',
+    txRejected: 'Transmission stopped: the (tr)uSDX rejected the transmit audio. Try again, and if the error repeats, turn the radio off and on.',
 };
 
 export class RadioControl extends EventTarget {
@@ -71,6 +72,7 @@ export class RadioControl extends EventTarget {
 
     /** Must be called from a click: the browser shows its list of serial ports. */
     async connect(method, { baudRate = 115200, digitalMode = true } = {}) {
+        if (this.connecting) throw new Error('The radio is still connecting.');
         await this.disconnect();
         this.method = method;
         this.error = '';
@@ -105,7 +107,11 @@ export class RadioControl extends EventTarget {
         const trusdx = method === 'trusdx';
         if (this.fake) return trusdx ? new FakeTrusdxPort({ clock: this.clock }) : new FakeKenwoodPort();
         const port = await navigator.serial.requestPort();
-        await port.open(trusdx ? PORT_OPTIONS : { baudRate });
+        try {
+            await port.open(trusdx ? PORT_OPTIONS : { baudRate });
+        } catch (err) {
+            throw new Error(TEXT.portBusy, { cause: err });
+        }
         return port;
     }
 

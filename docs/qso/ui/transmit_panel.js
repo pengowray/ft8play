@@ -2,6 +2,7 @@
 // settings (frequency, even or odd slots, audio output, level), Halt TX and the
 // "Transmitting" banner.
 
+import { SOUND_CARD } from '../tx.js';
 import { STATE } from '../sequencer.js';
 import { PARTNER } from '../sources/test_signals.js';
 import { parseMessageParts } from '../../ft8_parts.js';
@@ -85,7 +86,7 @@ export class TransmitPanel {
     setUpButtons() {
         const { transmitter, qso } = this;
         $('tx-enable').addEventListener('change', async (e) => {
-            if (e.target.checked && !qso.blocker() && !this.testMode()) {
+            if (e.target.checked && !qso.blocker() && transmitter.output === SOUND_CARD) {
                 try {
                     await transmitter.ensureAudio();
                 } catch (err) {
@@ -173,7 +174,9 @@ export class TransmitPanel {
     }
 
     renderHelp() {
-        $('tx-help').textContent = this.testMode()
+        const usb = !!this.radio.stream && !this.testMode();
+        $('tx-output-field').hidden = usb;
+        $('tx-help').textContent = usb ? 'Transmit audio goes to the (tr)uSDX over the USB cable. Transmitting needs an amateur radio licence.' : this.testMode()
             ? `Test mode: no audio is played and the radio is not keyed. The simulated station ${PARTNER.call} receives your messages, calls CQ, and answers your CQ.`
             : `Transmit audio goes to the audio output chosen above. PTT: ${this.radio.pttDescription}. Transmitting needs an amateur radio licence.`;
     }
