@@ -3,7 +3,7 @@
      green (--cq)      a station calling CQ; (--on) receiving, or transmit enabled
      blue (--accent)   the main action, the selected message, the next message to send
      purple (--test)   test mode: nothing is really transmitted
-     red (#b42318)     on air; (--error) an error. The waterfall's TX mark is red too. */
+     red (--on-air)    on air; (--error) an error. */
 :root {
     /* Native controls (radios, checkboxes, sliders) follow the page theme. */
     color-scheme: light;
@@ -19,6 +19,7 @@
     --cq-bg: #eaf4ea;
     --cq-text: #256b38;
     --on: #2ea043;
+    --on-air: #b42318;
     --test-bg: #efe9fb;
     --test-edge: #7a4fd0;
     --test-edge-text: #ffffff;
@@ -149,7 +150,7 @@ button.quiet:hover:not(:disabled) { color: var(--text); text-decoration: underli
 .rx-state { font-weight: 600; }
 /* Beside Start receiving, a bold "Not receiving" looked like a second button. */
 .rx-state:not(.running):not(.error) { font-weight: 400; color: var(--muted); }
-.rx-state.running::before { content: "● "; color: #2ea043; }
+.rx-state.running::before { content: "● "; color: var(--on); }
 .rx-state.error { color: var(--error); }
 .level { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; }
 .level meter { width: 120px; }
@@ -235,7 +236,7 @@ button.quiet:hover:not(:disabled) { color: var(--text); text-decoration: underli
     background: var(--test-bg); border: 2px solid var(--test-edge); padding: 6px 10px; border-radius: 6px; font-size: 16px;
 }
 /* Red only on air. In test mode (above) nothing is transmitted. */
-.transmitting .tx-banner { background: #b42318; border-color: #b42318; color: #fff; }
+.transmitting .tx-banner { background: var(--on-air); border-color: var(--on-air); color: #fff; }
 .tx-banner { font-variant-numeric: tabular-nums; }
 .tx-banner strong { text-transform: uppercase; letter-spacing: 0.05em; }
 @media (max-width: 640px) {
@@ -246,8 +247,8 @@ button.quiet:hover:not(:disabled) { color: var(--text); text-decoration: underli
 /* Halt TX always works. It is grey while there is nothing to stop, and red during a transmission. */
 button.halt { font-weight: 700; }
 .tx-idle button.halt { color: var(--muted); } /* same weight, so that its width doesn't change */
-.transmitting button.halt { background: #b42318; color: #fff; border-color: #b42318; }
-.transmitting .tx-banner button.halt { background: #fff; color: #b42318; border-color: #fff; }
+.transmitting button.halt { background: var(--on-air); color: #fff; border-color: var(--on-air); }
+.transmitting .tx-banner button.halt { background: #fff; color: var(--on-air); border-color: #fff; }
 .columns { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 12px; align-items: start; }
 .columns > section { margin-bottom: 12px; }
 /* In one column the message list scrolls in its own box, or it would push the Transmit panel far
@@ -268,7 +269,7 @@ button.halt { font-weight: 700; }
 .tx-main { display: flex; gap: 8px; margin-bottom: 8px; }
 .tx-enable { flex: 1; min-height: 48px; font-weight: 600; font-size: 15px; }
 .tx-enable[aria-pressed="true"] { border: 2px solid var(--on); background: var(--slot-bg); }
-.tx-enable[aria-pressed="true"]::before { content: "● "; color: #2ea043; }
+.tx-enable[aria-pressed="true"]::before { content: "● "; color: var(--on); }
 .qso-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
 .tx-messages { list-style: none; margin: 0 0 10px; padding: 0; border: 1px solid var(--line); border-radius: 6px; }
 .tx-messages li { display: flex; gap: 8px; align-items: center; padding: 6px 8px; cursor: pointer; font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
@@ -278,7 +279,7 @@ button.halt { font-weight: 700; }
 .tx-messages li.next .tx-key { color: inherit; }
 .tx-messages li.next::after { content: "Next"; margin-left: auto; font: 600 11px system-ui, sans-serif; padding: 1px 6px; border-radius: 9px; background: var(--accent); color: var(--accent-text); }
 .tx-messages li.sending::after { content: "Sending"; background: var(--test-edge); color: var(--test-edge-text); }
-.transmitting .tx-messages li.sending::after { background: #b42318; color: #fff; }
+.transmitting .tx-messages li.sending::after { background: var(--on-air); color: #fff; }
 .tx-settings { display: grid; gap: 8px; }
 .tx-settings label { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 14px; }
 .tx-settings input[type="number"] { width: 6em; }

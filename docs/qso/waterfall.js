@@ -128,7 +128,7 @@ export class Waterfall {
         this.rows.unshift({ data: row, floor, time });
         if (this.rows.length > HISTORY_ROWS) this.rows.pop();
         this.rowsAdded++;
-        this.empty.hidden = true;
+        if (this.empty) this.empty.hidden = true;
         if (this.pendingMark) {
             this.marks.push({ row: this.newestRow, ...this.pendingMark });
             this.pendingMark = null;
@@ -367,11 +367,11 @@ export class Waterfall {
             ctx.strokeRect(x0, 1, Math.max(4, x1 - x0), h - 2);
         }
 
-        // My transmit frequency: a red bar along the top edge, 50 Hz wide (8 tones), with a label
+        // My transmit frequency: a white bar along the top edge, 50 Hz wide (8 tones), with a label
         // beside it (on its left near the right edge).
         if (this.txHz != null) {
             const x0 = this.hzToX(this.txHz), x1 = this.hzToX(this.txHz + 50);
-            ctx.fillStyle = '#e5484d';
+            ctx.fillStyle = '#ffffff'; // not red, which means on air
             const width = Math.max(3, x1 - x0);
             ctx.fillRect(x0, 0, width, 5);
             const text = `TX ${this.txHz} Hz`;
@@ -380,7 +380,7 @@ export class Waterfall {
             if (x0 + width > 0 && x0 < w) {
                 ctx.fillStyle = 'rgba(0,0,0,0.75)';
                 ctx.fillRect(left, 0, tw, 15);
-                ctx.fillStyle = '#ff9a9d';
+                ctx.fillStyle = '#ffffff';
                 ctx.fillText(text, left + 3, 14);
             }
         }
