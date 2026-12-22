@@ -137,6 +137,8 @@ button.quiet:hover:not(:disabled) { color: var(--text); text-decoration: underli
 .level { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; }
 .level meter { width: 120px; }
 
+.wf-help { border: 0; padding: 0; margin: 8px 0 0; }
+.wf-help summary { cursor: pointer; color: var(--muted); font-size: 13px; min-height: 24px; }
 .wf-frame { position: relative; }
 .waterfall canvas { display: block; width: 100%; height: 300px; border-radius: 4px; background: #080a1e; cursor: crosshair; touch-action: none; }
 .wf-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 2px; }
@@ -153,7 +155,7 @@ button.quiet:hover:not(:disabled) { color: var(--text); text-decoration: underli
 .band-activity table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .band-activity th, .band-activity td { text-align: right; padding: 3px 8px; white-space: nowrap; width: 1%; }
 .band-activity .ba-msg { text-align: left; width: auto; font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; white-space: normal; overflow-wrap: anywhere; }
-.band-activity thead th { color: var(--muted); font-weight: 600; font-size: 13px; border-bottom: 1px solid var(--line); }
+.band-activity thead th { color: var(--muted); font-weight: 600; font-size: 13px; font-family: inherit; border-bottom: 1px solid var(--line); }
 .ba-slot th { text-align: left; background: var(--slot-bg); color: var(--muted); font-weight: 600; font-size: 13px; padding-top: 5px; padding-bottom: 5px; white-space: normal; }
 .ba-to-me td { background: var(--to-me-bg); font-weight: 600; }
 .ba-to-me td:first-child { box-shadow: inset 4px 0 0 var(--to-me-edge); }
@@ -163,10 +165,11 @@ button.quiet:hover:not(:disabled) { color: var(--text); text-decoration: underli
 .ba-empty { color: var(--muted); }
 .band-activity tbody tr:not(.ba-slot):hover td { outline: 1px solid var(--line); }
 
-.station summary { cursor: pointer; font-weight: 600; }
-.station-fields { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 10px; }
+.station-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.station-help { margin: 4px 0 12px; }
 .station-fields label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
-.station-fields input { text-transform: uppercase; width: 12em; }
+.station-fields input { text-transform: uppercase; width: 100%; }
+.station-fields input::placeholder { text-transform: none; }
 
 @media (max-width: 640px) {
     .top { padding: 6px 12px; }
@@ -199,8 +202,10 @@ button.quiet:hover:not(:disabled) { color: var(--text); text-decoration: underli
     background: #b42318; color: #fff; padding: 8px 12px; border-radius: 6px; font-size: 16px;
 }
 .tx-banner strong { text-transform: uppercase; letter-spacing: 0.05em; }
-button.halt { background: #b42318; color: #fff; border-color: #b42318; font-weight: 700; }
-.tx-banner button.halt { background: #fff; color: #b42318; border-color: #fff; }
+/* Halt TX always works, but is solid red only during a transmission. */
+button.halt { color: var(--error); font-weight: 700; }
+.transmitting button.halt { background: #b42318; color: #fff; border-color: #b42318; }
+.transmitting .tx-banner button.halt { background: #fff; color: #b42318; border-color: #fff; }
 .columns { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 12px; align-items: start; }
 .columns > section { margin-bottom: 12px; }
 @media (max-width: 900px) { .columns { grid-template-columns: 1fr; } .columns .qso { order: -1; } }
@@ -217,6 +222,8 @@ button.halt { background: #b42318; color: #fff; border-color: #b42318; font-weig
 .tx-settings label { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 14px; }
 .tx-settings label.tx-enable { justify-content: flex-start; font-weight: 600; font-size: 15px; }
 .tx-settings input[type="number"] { width: 6em; }
+.tx-level { display: inline-flex; align-items: center; gap: 8px; }
+.tx-level output { min-width: 2.8em; text-align: right; font-variant-numeric: tabular-nums; }
 .tx-blocker { margin: 0; color: var(--error); font-size: 13px; }
 .tx-blocker:empty { display: none; }
 .band-activity tbody tr.ba-selected td { outline: 2px solid var(--accent); outline-offset: -2px; }

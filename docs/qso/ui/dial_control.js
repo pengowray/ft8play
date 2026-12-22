@@ -1,18 +1,16 @@
-// The Dial frequency list in the Audio input section, and the note after it saying what
-// choosing a frequency does: tunes the RTL-SDR, tunes the radio (CAT), both, or only goes in
-// the log. Shown for the sound card and RTL-SDR inputs, and whenever CAT is connected.
+// The Dial frequency list in the receive panel, and a note after it when choosing a
+// frequency does something other than tune the chosen input or radio. Shown for the sound card and RTL-SDR inputs, and whenever CAT is connected.
 
 import { FT8_DIAL_FREQUENCIES, bandName } from '../bands.js';
 import { $, bandOptions, formatMHz } from './dom.js';
 
 const TEXT = {
     unset: 'Not set',
+    notConnected: 'Not connected',
     // A frequency read from the radio that isn't one of the list's, in the list's format.
     other: (hz) => (bandName(hz) ? `${bandName(hz)} · ${formatMHz(hz)}` : formatMHz(hz)),
     note: {
         logOnly: 'For the log only. Choose the frequency the radio is on.',
-        radio: 'Tunes the radio.',
-        rtlsdr: 'Tunes the RTL-SDR.',
         both: 'Tunes the radio. The RTL-SDR follows the radio.',
     },
 };
@@ -38,8 +36,18 @@ export class DialControl {
         this.kind = kind;
         const cat = this.cat();
         const rtl = kind === 'rtlsdr';
-        this.field.hidden = !(rtl || kind === 'soundcard' || cat);
+        this.field.hidden = !(rtl || kind === 'soundcard' || kind === 'trusdx' || cat);
         if (this.field.hidden) return;
+
+        // The (tr)uSDX's own frequency is used, so there is nothing to choose until it connects.
+        // The list is shown anyway, so that Start receiving doesn't move when it appears.
+        const waiting = kind === 'trusdx' && !cat;
+        this.select.disabled = waiting;
+        if (waiting) {
+            this.select.replaceChildren(new Option(TEXT.notConnected, ''));
+            this.note.textContent = '';
+            return;
+        }
 
         // Options: "Not set" only while unset; the radio's frequency if it isn't in the list.
         const hz = this.dial.hz;
@@ -50,6 +58,6 @@ export class DialControl {
             this.select.replaceChildren(...options);
             this.select.value = hz ?? '';
         }
-        this.note.textContent = rtl && cat ? TEXT.note.both : rtl ? TEXT.note.rtlsdr : cat ? TEXT.note.radio : TEXT.note.logOnly;
+        this.note.textContent = rtl && cat ? TEXT.note.both : rtl || cat ? '' : TEXT.note.logOnly;
     }
 }

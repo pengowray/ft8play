@@ -158,6 +158,7 @@ export class ReceivePanel extends EventTarget {
     renderDialChoice() {
         this.dialControl.render(this.selectedKind);
         $('source-help').textContent = this.input.help;
+        $('source-help').hidden = !!this.source; // it is about starting
         // Hide the settings row when the chosen input has no settings.
         $('rx-settings').hidden = [...$('rx-settings').children].every((el) => el.hidden);
     }

@@ -70,7 +70,7 @@ export class RadioPanel {
         let help = '';
         if (!RadioControl.available && !radio.fake && usesPort) help = 'This browser has no Web Serial. Use Chrome or Edge on a computer, or Chrome 148 or later on Android.';
         else if (method === 'vox') help = 'The page plays the transmit audio, and the radio\'s VOX must switch it to transmit. A QMX in Digi mode switches to transmit when audio arrives over USB.';
-        else if (method === 'cat') help = 'Choose the radio\'s serial port. A QMX has up to three serial ports; choose the first. The page sets the radio to Digi mode (QMX) or upper sideband (other radios) and switches it between transmit and receive with the TX; and RX; commands. To change the radio\'s frequency, use the Dial frequency list in the Audio input section.';
+        else if (method === 'cat') help = 'Choose the radio\'s serial port. A QMX has up to three serial ports; choose the first. The page sets the radio to Digi mode (QMX) or upper sideband (other radios) and switches it between transmit and receive with the TX; and RX; commands. To change the radio\'s frequency, use the Dial frequency list at the top of the page.';
         else if (method === 'trusdx') help = 'Tunes the (tr)uSDX, sets it to upper sideband and switches it between transmit and receive, over the same USB cable as the audio. The radio stays connected after you press Stop receiving, and its speaker stays off until you press Disconnect.';
         else help = `Keys PTT by turning on the serial port's ${method.toUpperCase()} line while transmitting.`;
         $('radio-help').textContent = help;

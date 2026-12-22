@@ -51,9 +51,14 @@ export class TransmitPanel {
         txFreq.addEventListener('change', applyTxFreq);
         applyTxFreq();
 
-        $('tx-level').value = store.get('txLevel', '0.5');
-        transmitter.setLevel(Number($('tx-level').value));
-        $('tx-level').addEventListener('input', (e) => { transmitter.setLevel(Number(e.target.value)); store.set('txLevel', e.target.value); });
+        const level = $('tx-level');
+        level.value = store.get('txLevel', '0.5');
+        const applyLevel = () => {
+            transmitter.setLevel(Number(level.value));
+            $('tx-level-value').textContent = `${Math.round(level.value * 100)}%`;
+        };
+        level.addEventListener('input', () => { applyLevel(); store.set('txLevel', level.value); });
+        applyLevel();
 
         $('tx-parity').value = store.get('txParity', 'even');
         $('tx-parity').addEventListener('change', (e) => {
@@ -187,6 +192,7 @@ export class TransmitPanel {
         const now = this.clock.now();
         const on = tx && now >= tx.slotStart;
         $('tx-banner').hidden = !on;
+        document.body.classList.toggle('transmitting', !!on);
         if (on) {
             const left = Math.max(0, (tx.audioEnd - now) / 1000);
             $('tx-banner-text').textContent = `${tx.sent} · ${tx.freqHz} Hz · ${left.toFixed(0)} s left`;

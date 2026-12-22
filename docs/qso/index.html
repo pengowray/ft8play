@@ -50,7 +50,7 @@
     <section class="rx" aria-labelledby="rx-heading">
         <h2 id="rx-heading" class="visually-hidden">Receive</h2>
         <div class="rx-row">
-            <span class="source-label" id="source-label">Audio input</span>
+            <span class="source-label" id="source-label">Receive from</span>
             <div class="source" role="radiogroup" aria-labelledby="source-label">
                 <label><input type="radio" name="source" value="soundcard"> Sound card</label>
                 <label><input type="radio" name="source" value="trusdx"> (tr)uSDX</label>
@@ -82,7 +82,7 @@
     <details class="radio" id="radio-panel">
         <summary>Radio control: <span id="radio-summary">none (VOX)</span></summary>
         <div class="radio-fields">
-            <label>PTT and frequency <select id="radio-method">
+            <label>Radio connection <select id="radio-method">
                 <option value="vox">None: the radio keys itself (VOX)</option>
                 <option value="cat">CAT only, Kenwood TS-480 commands: QMX, (tr)uSDX and others</option>
                 <option value="trusdx">(tr)uSDX: audio and CAT over USB</option>
@@ -101,7 +101,6 @@
 
     <section class="waterfall" aria-labelledby="wf-heading">
         <h2 id="wf-heading">Waterfall</h2>
-        <p class="caption">Audio frequency increases from left to right. The newest row is at the top, with a new row every 0.16 s. Brighter means a stronger signal. Horizontal lines mark the start of each 15 s slot. Each decoded signal is labelled with its message, and the red mark on the top edge is your transmit frequency.</p>
         <div class="wf-frame">
             <canvas aria-label="Waterfall of received audio. Scroll to zoom the frequency axis, drag to move, double-click to reset the view."></canvas>
         </div>
@@ -113,7 +112,11 @@
             <button type="button" data-wf="live" class="primary" hidden>Back to latest</button>
             <span class="wf-readout" aria-live="off"></span>
         </div>
-        <p class="help">Scroll or pinch to zoom the frequency axis; Alt+scroll (Option+scroll on a Mac) zooms the time axis. Drag sideways to move along the frequency axis, or drag up to see earlier slots. Double-click to reset the view.</p>
+        <details class="wf-help" open>
+            <summary>How to read and zoom the waterfall</summary>
+            <p class="help">Audio frequency increases from left to right. The newest row is at the top, with a new row every 0.16 s. Brighter means a stronger signal. Horizontal lines mark the start of each 15 s slot. Each decoded signal is labelled with its message, and the red mark on the top edge is your transmit frequency.</p>
+            <p class="help">Scroll or pinch to zoom the frequency axis; Alt+scroll (Option+scroll on a Mac) zooms the time axis. Drag sideways to move along the frequency axis, or drag up to see earlier slots. Double-click to reset the view.</p>
+        </details>
     </section>
 
     <div class="columns">
@@ -137,6 +140,11 @@
 
     <section class="qso" aria-labelledby="qso-heading">
         <h2 id="qso-heading">Transmit</h2>
+        <div class="station-fields">
+            <label>My call <input id="my-call" autocomplete="off" spellcheck="false" placeholder="e.g. K1ABC"></label>
+            <label>My grid <input id="my-grid" autocomplete="off" spellcheck="false" placeholder="e.g. FN42"></label>
+        </div>
+        <p class="help station-help">My call and My grid are saved in this browser only.</p>
         <p id="qso-state" class="qso-state">Not in a QSO</p>
         <div class="qso-actions">
             <button type="button" id="call-cq">Call CQ</button>
@@ -154,7 +162,7 @@
                 <option value="odd">Odd slots (:15, :45)</option>
             </select></label>
             <label id="tx-output-field">Audio output <select id="tx-output"><option value="">Default output</option></select></label>
-            <label>Output level <input type="range" id="tx-level" min="0" max="1" step="0.05" value="0.5"></label>
+            <label>Output level <span class="tx-level"><input type="range" id="tx-level" min="0" max="1" step="0.05" value="0.5"> <output id="tx-level-value" for="tx-level"></output></span></label>
         </div>
         <p id="tx-help" class="help"></p>
     </section>
@@ -180,15 +188,6 @@
         <p id="log-test-note" class="help" hidden>QSOs marked Test mode (shown in grey) are not saved and are not included in the ADIF file.</p>
         <p class="help">Your log is saved in this browser only. Download ADIF to import it into logging software or upload it to LoTW, QRZ or Club Log.</p>
     </section>
-
-    <details class="station">
-        <summary>My station</summary>
-        <div class="station-fields">
-            <label>My call <input id="my-call" autocomplete="off" spellcheck="false" placeholder="e.g. K1ABC"></label>
-            <label>My grid <input id="my-grid" autocomplete="off" spellcheck="false" placeholder="e.g. FN42"></label>
-        </div>
-        <p class="help">Messages to your callsign are marked "To you". Your call and grid are saved in this browser only.</p>
-    </details>
 </main>
 
 <script type="module" src="main.js"></script>

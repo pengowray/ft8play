@@ -63,7 +63,9 @@ function applyMyCall() {
 myCallInput.addEventListener('change', applyMyCall);
 myGridInput.addEventListener('change', applyMyCall);
 applyMyCall();
-if (!myCallInput.value) document.querySelector('.station').open = true;
+
+// The waterfall help starts closed on a phone, where it would fill a third of the screen.
+if (matchMedia('(max-width: 640px)').matches) document.querySelector('.wf-help').open = false;
 
 // ---- Receiving ----
 pipeline.addEventListener('ready', (e) => waterfall.setGeometry(e.detail));
