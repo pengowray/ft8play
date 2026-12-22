@@ -15,7 +15,7 @@ import { RtlSdrInput } from './inputs/rtlsdr_input.js';
 import { TestSignalsInput } from './inputs/test_input.js';
 import { AudioFileInput } from './inputs/file_input.js';
 import { DialControl } from './dial_control.js';
-import { $, store } from './dom.js';
+import { $, formatMHz, store } from './dom.js';
 
 export class ReceivePanel extends EventTarget {
     /**
@@ -32,6 +32,7 @@ export class ReceivePanel extends EventTarget {
         this.source = null;       // running live source
         this.kind = null;         // kind of the running input
         this.error = '';
+        this.panel = document.querySelector('.rx');
         this.starting = false;    // connecting to the chosen input
 
         const running = (kind) => () => (this.kind === kind ? this.source : null);
@@ -52,6 +53,11 @@ export class ReceivePanel extends EventTarget {
 
         this.dialControl = new DialControl({ dial, cat });
         this.setUpSourceChoice();
+        // On phones the input choice and settings are folded while receiving (see qso.css).
+        $('rx-fold').addEventListener('click', () => this.setUnfolded(!this.unfolded));
+        dial.addEventListener('change', () => this.renderFold());
+        this.dial = dial;
+        this.setUnfolded(false);
         $('rx-toggle').addEventListener('click', async () => {
             if (this.input.opensFile) { this.input.open(); return; }
             if (this.source) await this.stop(); else await this.start();
@@ -111,6 +117,7 @@ export class ReceivePanel extends EventTarget {
 
     async stop() {
         if (!this.source) return;
+        this.setUnfolded(false); // for the next start; everything is shown while not receiving
         await this.source.stop();
         this.source = null;
         this.kind = null;
@@ -122,6 +129,19 @@ export class ReceivePanel extends EventTarget {
     showError(message) {
         this.error = message;
         this.render();
+    }
+
+    setUnfolded(unfolded) {
+        this.unfolded = unfolded;
+        this.panel.classList.toggle('unfolded', unfolded);
+        $('rx-fold').setAttribute('aria-expanded', String(unfolded));
+        this.renderFold();
+    }
+
+    /** The button that shows the folded rows. It has the dial frequency, if the input uses one. */
+    renderFold() {
+        const hz = $('dial-field').hidden ? null : this.dial.hz;
+        $('rx-fold').textContent = `Receive settings${hz ? `: dial ${formatMHz(hz)}` : ''}`;
     }
 
     setState(text, cls = '') {
@@ -137,6 +157,7 @@ export class ReceivePanel extends EventTarget {
         this.renderDialChoice();
         this.renderStartButton();
         $('level-wrap').hidden = !source;
+        this.panel.classList.toggle('receiving', !!source);
 
         if (this.starting && !this.error) return; // the input shows its own progress
         if (this.error) this.setState(this.error, 'error');
@@ -158,6 +179,7 @@ export class ReceivePanel extends EventTarget {
         $('source-help').textContent = this.input.help;
         $('source-help').hidden = !!this.source; // it is about starting
         // Hide the settings row when the chosen input has no settings.
+        this.renderFold();
         $('rx-settings').hidden = [...$('rx-settings').children].every((el) => el.hidden);
     }
 

@@ -76,16 +76,8 @@ export class TransmitPanel {
         const { transmitter, qso } = this;
         const txFreq = $('tx-freq');
         txFreq.value = store.get('txFreq', '1500');
-        const applyTxFreq = () => {
-            const hz = Math.max(TX_FREQ_MIN_HZ, Math.min(TX_FREQ_MAX_HZ, Math.round(Number(txFreq.value) || 1500)));
-            txFreq.value = hz;
-            store.set('txFreq', hz);
-            qso.txFreqHz = hz;
-            this.waterfall.setTxFreq(hz);
-            this.renderSettingsSummary();
-        };
-        txFreq.addEventListener('change', applyTxFreq);
-        applyTxFreq();
+        txFreq.addEventListener('change', () => this.setTxFreq(Number(txFreq.value)));
+        this.setTxFreq(Number(txFreq.value));
 
         const level = $('tx-level');
         level.value = store.get('txLevel', '0.5');
@@ -115,6 +107,16 @@ export class TransmitPanel {
         });
         transmitter.outputDeviceId = store.get('txOutput');
         this.fillOutputList();
+    }
+
+    /** Sets my transmit audio frequency, from the field or a click in the waterfall. */
+    setTxFreq(value) {
+        const hz = Math.max(TX_FREQ_MIN_HZ, Math.min(TX_FREQ_MAX_HZ, Math.round(value || 1500)));
+        $('tx-freq').value = hz;
+        store.set('txFreq', hz);
+        this.qso.setTxFreq(hz);
+        this.waterfall.setTxFreq(hz);
+        this.renderSettingsSummary();
     }
 
     async fillOutputList() {
@@ -223,7 +225,10 @@ export class TransmitPanel {
         if (qso.next && !qso.enabled) {
             // Nothing is being sent, so don't say "calling".
             if (qso.state === STATE.CQ) state = 'CQ ready to send';
-            if (qso.state === STATE.CALLING) state = `Call to ${seq.dxCall} ready to send`;
+            if (qso.state === STATE.CALLING) {
+                const { key } = qso.next; // another message than the first call was chosen from the list
+                state = key === 'tx6' ? 'CQ ready to send' : `${key === 'tx1' ? 'Call' : 'Message'} to ${seq.dxCall} ready to send`;
+            }
             // The other station repeated its last message, so it didn't receive the sign-off.
             if (qso.state === STATE.SIGNING_OFF && seq.signedOff) {
                 state = `${qso.next.text.split(' ').at(-1)} to ${seq.dxCall} ready to send again`;
@@ -252,7 +257,10 @@ export class TransmitPanel {
         $('call-cq').classList.toggle('primary', !toAnswer && !qso.next && !blocker);
         this.onAnswerChange({ hidden, label, blocker: blockerLink(blocker, 'answer'), primary: toAnswer });
         const enable = $('tx-enable');
-        enable.textContent = qso.enabled ? 'Transmit enabled' : 'Enable transmit';
+        // The first word of a message is the station it is for, or CQ.
+        const to = qso.next?.text.split(' ')[0].replace(/[<>]/g, '');
+        $('tx-enable-text').textContent = qso.enabled ? 'Transmit enabled' : 'Enable transmit';
+        $('tx-enable-to').textContent = !to ? '' : to === 'CQ' ? 'Next message: CQ' : `Next message to: ${to}`;
         enable.classList.toggle('on', qso.enabled);
         enable.setAttribute('aria-disabled', String(qso.enabled)); // not disabled, which would lose the focus
         enable.disabled = !qso.enabled && (!!blocker || !qso.next);

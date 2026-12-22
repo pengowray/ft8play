@@ -41,6 +41,7 @@ const transmit = new TransmitPanel({
     onAnswerChange: (answer) => bandActivity.setAnswer(answer),
     onDeselect: () => bandActivity.deselect(),
 });
+waterfall.onPickFreq = (hz) => transmit.setTxFreq(hz);
 const bandActivity = new BandActivity(document.querySelector('.band-activity'), {
     onHover: (d) => waterfall.showSignal(d ? d.freqHz : null),
     onSelect: (d) => transmit.select(d),

@@ -185,12 +185,18 @@ export class QsoController extends EventTarget {
         this.tx.halt(); // a repeat that began before the last decodes arrived
     }
 
-    /** If a booked transmission hasn't started and the next message changed, replace it. */
+    /** My transmit audio frequency (the lowest tone). A transmission that has started keeps its own. */
+    setTxFreq(hz) {
+        this.txFreqHz = hz;
+        this.rebookIfChanged();
+    }
+
+    /** If a booked transmission hasn't started and its message or frequency changed, replace it. */
     rebookIfChanged() {
         const tx = this.tx.current;
         if (!tx || this.clock.now() >= tx.slotStart) return;
         const next = this.next;
-        if (!next || next.text !== tx.text || !this.enabled) this.tx.halt();
+        if (!next || next.text !== tx.text || tx.freqHz !== this.txFreqHz || !this.enabled) this.tx.halt();
     }
 
     takeCompleted() {

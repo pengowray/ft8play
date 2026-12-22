@@ -5,8 +5,9 @@
 // through earlier slots. Decoded messages are labelled on their signals.
 //
 // Mouse: wheel zooms frequency around the pointer (Alt+wheel zooms time), Shift+wheel or a
-// sideways scroll pans frequency, dragging pans frequency and time, double-click resets.
-// Touch: drag to pan, pinch to zoom. Keyboard (when focused): arrows pan, + and - zoom,
+// sideways scroll pans frequency, dragging pans frequency and time, double-click resets. A click
+// picks a frequency (onPickFreq).
+// Touch: drag to pan, pinch to zoom, tap to pick a frequency. Keyboard (when focused): arrows pan, + and - zoom,
 // 0 resets, Home goes back to live.
 
 const HISTORY_ROWS = 20 * 93;  // about 20 FT8 slots (5 minutes)
@@ -40,6 +41,8 @@ const FLOOR_DB = -3;  // this far below the row's median maps to the darkest col
 const RANGE_DB = 33;  // the brightest colour is this far above that
 
 const LABEL_HEIGHT = 14; // px
+const DRAG_PX = 5;       // a press that moves less than this is a click
+const SIGNAL_HZ = 50;    // width of an FT8 signal (8 tones)
 
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
 const pad2 = (n) => String(n).padStart(2, '0');
@@ -94,6 +97,7 @@ export class Waterfall {
         this.marks = [];       // slot starts: { row, label, key }
         this.labels = new Map(); // slot key -> decodes [{ freqHz, dt, text }]
         this.highlightHz = null;
+        this.onPickFreq = () => {}; // called with the frequency (Hz) of a click
         this.txHz = null;      // my transmit frequency, marked at the top
         this.hover = null;     // { x, y } in CSS pixels
 
@@ -269,11 +273,14 @@ export class Waterfall {
         c.addEventListener('pointerdown', (e) => {
             try { c.setPointerCapture(e.pointerId); } catch { /* pointer already gone */ }
             this.pointers.set(e.pointerId, { x: e.offsetX, y: e.offsetY });
+            // One finger or button that stays in place is a click; anything else moves the view.
+            this.press = this.pointers.size === 1 && e.button === 0 ? { x: e.offsetX, y: e.offsetY } : null;
         });
         c.addEventListener('pointermove', (e) => {
             const prev = this.pointers.get(e.pointerId);
             if (e.pointerType === 'mouse' || this.pointers.size <= 1) this.hover = { x: e.offsetX, y: e.offsetY };
-            if (prev && this.geometry) {
+            if (this.press && Math.hypot(e.offsetX - this.press.x, e.offsetY - this.press.y) >= DRAG_PX) this.press = null;
+            if (prev && this.geometry && !this.press) {
                 if (this.pointers.size === 1) {
                     this.panFreq(-(e.offsetX - prev.x) * this.hzPerPx);
                     this.panRows((e.offsetY - prev.y) * this.rowsPerPx);
@@ -291,7 +298,18 @@ export class Waterfall {
         c.addEventListener('pointerup', end);
         c.addEventListener('pointercancel', end);
         c.addEventListener('pointerleave', () => { this.hover = null; this.queueRender(); });
-        c.addEventListener('dblclick', () => this.resetView());
+        // The first click of a double-click picks a frequency too: put the previous one back.
+        let before = null;
+        c.addEventListener('click', (e) => {
+            if (!this.press || !this.geometry || e.detail > 1) return;
+            before = this.txHz;
+            this.onPickFreq(Math.round(this.xToHz(this.press.x)));
+        });
+        c.addEventListener('dblclick', () => {
+            if (before != null) this.onPickFreq(before);
+            before = null;
+            this.resetView();
+        });
         c.addEventListener('keydown', (e) => {
             if (!this.geometry) return;
             const step = (this.fHi - this.fLo) * 0.1;
@@ -382,7 +400,7 @@ export class Waterfall {
                 text: d.text,
                 first: d.first,
                 x0: this.hzToX(d.freqHz),
-                x1: this.hzToX(d.freqHz + 50),
+                x1: this.hzToX(d.freqHz + SIGNAL_HZ),
                 y: this.rowToY(m.row + Math.round((0.5 + d.dt) / 0.16) + 79),
                 textWidth: ctx.measureText(d.text).width,
             }));
@@ -399,7 +417,7 @@ export class Waterfall {
 
         // Outline of a hovered band activity line's signal (8 tones, 50 Hz for FT8).
         if (this.highlightHz != null) {
-            const x0 = this.hzToX(this.highlightHz), x1 = this.hzToX(this.highlightHz + 50);
+            const x0 = this.hzToX(this.highlightHz), x1 = this.hzToX(this.highlightHz + SIGNAL_HZ);
             ctx.strokeStyle = 'rgba(255,255,255,0.9)';
             ctx.lineWidth = 2;
             ctx.strokeRect(x0, 1, Math.max(4, x1 - x0), h - 2);
@@ -408,7 +426,7 @@ export class Waterfall {
         // My transmit frequency: a white bar along the top edge, 50 Hz wide (8 tones), with a label
         // beside it.
         if (txLabel) {
-            const x0 = this.hzToX(this.txHz), x1 = this.hzToX(this.txHz + 50);
+            const x0 = this.hzToX(this.txHz), x1 = this.hzToX(this.txHz + SIGNAL_HZ);
             ctx.fillStyle = '#ffffff'; // not red, which means on air
             ctx.fillRect(x0, 0, Math.max(3, x1 - x0), 5);
             ctx.fillStyle = 'rgba(0,0,0,0.75)';
@@ -417,8 +435,10 @@ export class Waterfall {
             ctx.fillText(txLabel.text, txLabel.x0 + 3, txLabel.y1 - 1);
         }
 
-        // Pointer line.
+        // Pointer line, and the part of the band that a transmission set by a click there would use.
         if (this.hover) {
+            ctx.fillStyle = 'rgba(255,255,255,0.18)';
+            ctx.fillRect(this.hover.x, 0, SIGNAL_HZ / this.hzPerPx, h);
             ctx.strokeStyle = 'rgba(255,255,255,0.35)';
             ctx.lineWidth = 1;
             ctx.beginPath();
@@ -437,7 +457,7 @@ export class Waterfall {
     txLabelBox(width) {
         if (this.txHz == null) return null;
         const x0 = this.hzToX(this.txHz);
-        const x1 = Math.max(x0 + 3, this.hzToX(this.txHz + 50));
+        const x1 = Math.max(x0 + 3, this.hzToX(this.txHz + SIGNAL_HZ));
         if (x1 <= 0 || x0 >= width) return null;
         const text = `TX ${this.txHz} Hz`;
         const w = this.ctx.measureText(text).width + 6;

@@ -283,3 +283,15 @@ test('isOwn: the same slot, text and nearly the same frequency as my transmissio
     assert.equal(qso.isOwn({ ...d, freqHz: 800 }, 30000), false);
     assert.equal(qso.isOwn({ ...d, text: 'CQ G4ABC IO91' }, 30000), false);
 });
+
+test('a new TX frequency applies to a booked transmission, but not to one that has started', async (t) => {
+    const booked = await callingCq(t, -400);
+    booked.qso.setTxFreq(1800);
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal(booked.transmitter.current?.freqHz, 1800);
+    const started = await callingCq(t, 300);
+    started.qso.setTxFreq(1800);
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal(started.transmitter.current?.freqHz, 1500);
+    assert.deepEqual(started.keyed, ['scheduled']);
+});

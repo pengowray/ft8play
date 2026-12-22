@@ -50,7 +50,7 @@
 <main>
     <section class="rx" aria-labelledby="rx-heading">
         <h2 id="rx-heading" class="visually-hidden">Receive</h2>
-        <div class="rx-row">
+        <div class="rx-row rx-source">
             <span class="source-label" id="source-label">Receive from</span>
             <div class="source" role="radiogroup" aria-labelledby="source-label">
                 <label><input type="radio" name="source" value="soundcard"> Sound card</label>
@@ -76,6 +76,7 @@
                 Input level <meter id="level" min="-60" max="0" low="-40" high="-6" optimum="-20" value="-60"></meter>
                 <span id="level-db"></span>
             </span>
+            <button type="button" id="rx-fold" class="rx-fold" aria-expanded="false" aria-controls="rx-settings"></button>
         </div>
         <p id="source-help" class="help"></p>
     </section>
@@ -103,7 +104,7 @@
     <section class="waterfall" aria-labelledby="wf-heading">
         <h2 id="wf-heading">Waterfall</h2>
         <div class="wf-frame">
-            <canvas aria-label="Waterfall of received audio. Scroll to zoom the frequency axis, drag to move, double-click to reset the view."></canvas>
+            <canvas aria-label="Waterfall of received audio. Click to set your TX frequency, scroll to zoom the frequency axis, drag to move, double-click to reset the view."></canvas>
             <p class="wf-empty">No audio received yet. FT8 signals appear here as bright vertical traces.</p>
         </div>
         <div class="wf-axis" aria-hidden="true"></div>
@@ -115,8 +116,9 @@
             <span class="wf-readout" aria-live="off"></span>
         </div>
         <details class="wf-help" open>
-            <summary>How to read and zoom the waterfall</summary>
+            <summary>How to use the waterfall</summary>
             <p class="help">Audio frequency increases from left to right. The newest row is at the top, with a new row every 0.16 s. Brighter means a stronger signal. Horizontal lines mark the start of each 15 s slot. Decoded signals are labelled with their messages. If a label is missing for lack of space, zoom in to see it.</p>
+            <p class="help">Click or tap the waterfall to set your TX frequency. Your signal covers the 50 Hz to the right of that frequency, so choose a spot where those 50 Hz have no other signals.</p>
             <p class="help">Scroll or pinch to zoom the frequency axis; Alt+scroll (Option+scroll on a Mac) zooms the time axis. Drag sideways to move along the frequency axis, or drag up to see earlier slots. Double-click to reset the view.</p>
         </details>
     </section>
@@ -160,7 +162,7 @@
             <p class="help station-help">My call and My grid are saved in this browser only.</p>
         </div>
         <p id="qso-state" class="qso-state">Not in a QSO</p>
-        <button type="button" id="tx-enable" class="tx-enable">Enable transmit</button>
+        <button type="button" id="tx-enable" class="tx-enable"><span id="tx-enable-text">Enable transmit</span><small id="tx-enable-to"></small></button>
         <p id="tx-status" class="tx-status"></p>
         <div class="qso-actions">
             <button type="button" id="call-cq">Call CQ</button>

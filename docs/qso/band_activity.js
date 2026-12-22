@@ -88,6 +88,9 @@ export class BandActivity {
             this.renderSlot(same);
             return;
         }
+        // A message that the filter hides was listed while it was selected. Remove it now, because the
+        // list moves anyway, and not on the click that selected another one.
+        if (this.filter !== 'all') this.render();
         const s = { key: slot, time, live, decodes, receivedSeconds, band, tbody: document.createElement('tbody') };
         this.slots.unshift(s);
         this.renderSlot(s);

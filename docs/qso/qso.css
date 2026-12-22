@@ -122,6 +122,10 @@ h2 { font-size: 15px; margin: 0 0 6px; }
    level it changes, rather than under the input choice. */
 .rx-settings, .rx-status { margin-top: 10px; }
 .rx-settings { gap: 10px 20px; }
+.rx-fold { display: none; background: none; border-color: transparent; padding: 4px 0; min-height: 32px; font-size: 14px; text-align: left; } /* phones only */
+/* The same triangle as a <details> has. */
+.rx-fold::before { content: ""; display: inline-block; width: 9px; height: 10px; margin-right: 7px; background: currentColor; clip-path: polygon(0 0, 100% 50%, 0 100%); }
+.rx-fold[aria-expanded="true"]::before { clip-path: polygon(0 10%, 100% 10%, 50% 90%); }
 .field { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 14px; max-width: 100%; }
 .field-note { color: var(--muted); font-size: 13px; }
 /* "Not set" is a missing value: muted italic, like "Unknown" in the log. */
@@ -216,6 +220,16 @@ button.quiet:hover:not(:disabled) { color: var(--text); text-decoration: underli
     .top .clock-offset { margin-left: auto; padding: 4px; white-space: nowrap; }
     .slot-bar { width: auto; flex: 1; }
     .waterfall canvas { height: 200px; }
+    /* The input choice and settings are folded while receiving. Start and Stop come first, or
+       folding the rows above would move the button away from the user's finger. */
+    .rx { display: flex; flex-direction: column; }
+    .rx-status { order: -1; margin: 0 0 10px; }
+    .rx.receiving .rx-status { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; }
+    .rx.receiving :is(.level, .rx-fold) { grid-column: 1 / -1; }
+    .rx.receiving.unfolded .rx-status { margin-bottom: 10px; }
+    .rx.receiving:not(.unfolded) :is(.rx-source, .rx-settings) { display: none; }
+    .rx.receiving .rx-fold { display: block; }
+    .level meter { width: 80px; }
     /* Its own line, kept while it is empty, so the page doesn't move when the decoder has loaded. */
     .wf-readout { flex-basis: 100%; margin: 0; min-height: 20px; }
     /* DT matters less on a small screen. */
@@ -283,7 +297,8 @@ button.halt { font-weight: 700; }
 .qso-state { font-weight: 600; margin: 0 0 8px; }
 /* Enable transmit fills the row. It is filled (primary) while
    a message is waiting for it, and outlined in green while transmit is enabled. */
-.tx-enable { display: block; width: 100%; margin-bottom: 8px; min-height: 48px; font-weight: 600; font-size: 15px; }
+.tx-enable { display: block; width: 100%; margin-bottom: 8px; min-height: 56px; padding-block: 4px; font-weight: 600; font-size: 15px; }
+.tx-enable small { display: block; font-size: 12px; font-weight: 400; }
 .tx-enable.on { border: 2px solid var(--on); background: var(--slot-bg); cursor: default; }
 .tx-enable.on::before { content: "● "; color: var(--on); }
 .qso-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
