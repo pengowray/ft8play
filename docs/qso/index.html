@@ -115,7 +115,7 @@
         </div>
         <details class="wf-help" open>
             <summary>How to read and zoom the waterfall</summary>
-            <p class="help">Audio frequency increases from left to right. The newest row is at the top, with a new row every 0.16 s. Brighter means a stronger signal. Horizontal lines mark the start of each 15 s slot. Each decoded signal is labelled with its message.</p>
+            <p class="help">Audio frequency increases from left to right. The newest row is at the top, with a new row every 0.16 s. Brighter means a stronger signal. Horizontal lines mark the start of each 15 s slot. Decoded signals are labelled with their messages. If a label is missing for lack of space, zoom in to see it.</p>
             <p class="help">Scroll or pinch to zoom the frequency axis; Alt+scroll (Option+scroll on a Mac) zooms the time axis. Drag sideways to move along the frequency axis, or drag up to see earlier slots. Double-click to reset the view.</p>
         </details>
     </section>
@@ -156,8 +156,8 @@
         <p id="tx-status" class="tx-status"></p>
         <div class="qso-actions">
             <button type="button" id="call-cq">Call CQ</button>
-            <button type="button" id="answer" hidden></button>
             <button type="button" id="stop-qso" title="Stops the QSO and any transmission now. Transmit stays enabled." hidden>Stop QSO</button>
+            <button type="button" id="answer" hidden></button>
         </div>
         <ol id="tx-messages" class="tx-messages" aria-label="Messages for this QSO"></ol>
         <div class="tx-settings">

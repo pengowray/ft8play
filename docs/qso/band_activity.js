@@ -169,16 +169,16 @@ export class BandActivity {
     }
 
     /**
-     * What the Answer button under the selected message says, and what is missing if it is disabled.
-     * @param {string} label
-     * @param {Node|null} blocker
-     * @param {boolean} answered the button is filled only until the message is answered
+     * The Answer button under the selected message.
+     * @param {{hidden: boolean, label: string, blocker: Node|null, primary: boolean}} answer
+     *   blocker: what is missing, if the button is disabled
      */
-    setAnswer(label, blocker, answered) {
+    setAnswer({ hidden, label, blocker, primary }) {
+        this.answerRow.hidden = hidden;
         const button = this.answerRow.querySelector('button');
         button.textContent = label;
         button.disabled = !!blocker;
-        button.classList.toggle('primary', !answered);
+        button.classList.toggle('primary', primary);
         this.answerRow.querySelector('.tx-blocker').replaceChildren(...(blocker ? [blocker] : []));
     }
 

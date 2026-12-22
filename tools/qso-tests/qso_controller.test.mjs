@@ -165,3 +165,66 @@ test('a repeat that is already being sent stops when the QSO is complete', () =>
     assert.equal(qso.enabled, false);
     assert.equal(transmitter.current, null);
 });
+
+for (const [name, start, dxCall] of [
+    ['answering another station', (qso, decode) => qso.answer(decode), 'G4ABC'],
+    ['calling CQ', (qso) => qso.callCq({ even: true }), null],
+]) {
+    test(`${name} while RR73 is being sent stops the RR73 and logs nothing`, async () => {
+        let now = EVEN_SLOT_MS + 14800;
+        const clock = new SlotClock({ now: () => now });
+        const transmitter = new Transmitter({ clock });
+        transmitter.output = null;
+        const qso = new QsoController({ clock, transmitter });
+        const logged = [];
+        qso.addEventListener('logged', (e) => logged.push(e.detail.dxCall));
+        qso.setStation('K1ABC', 'FN42');
+        qso.callCq({ even: false });
+        Object.assign(qso.seq, { state: 'signoff', dxCall: 'WA9XYZ', sentReport: '+00', rcvdReport: '-05', nextKey: 'tx4' });
+        qso.setEnabled(true);
+        now = EVEN_SLOT_MS + 18000; // on air
+        const old = transmitter.current;
+        assert.equal(old.key, 'tx4');
+        const text = 'CQ G4ABC IO91';
+        start(qso, { slot: clock.slotIndex(now) - 1, text, bits: transmitter.prepare(text).c77, snr: 0 });
+        assert.notEqual(transmitter.current, old);
+        qso.onTxDone({ ...old, halted: false }); // even if it had just ended
+        assert.deepEqual(logged, []);
+        assert.equal(qso.seq.dxCall, dxCall);
+        assert.equal(qso.enabled, true);
+        qso.halt();
+    });
+}
+
+test('a message that cannot be answered leaves the current QSO as it is', () => {
+    const clock = new SlotClock({ now: () => EVEN_SLOT_MS + 5000 });
+    const transmitter = new Transmitter({ clock });
+    transmitter.output = null;
+    const qso = new QsoController({ clock, transmitter });
+    qso.setStation('K1ABC', 'FN42');
+    qso.callCq({ even: true });
+    const { seq } = qso;
+    assert.equal(qso.answer({ slot: 1, text: 'TNX 73 GL', bits: transmitter.prepare('TNX 73 GL').c77, snr: 0 }), false);
+    assert.equal(qso.seq, seq);
+});
+
+test('qsoWith: from the first reply until the QSO is logged', () => {
+    const clock = new SlotClock({ now: () => EVEN_SLOT_MS + 5000 });
+    const transmitter = new Transmitter({ clock });
+    const qso = new QsoController({ clock, transmitter });
+    qso.setStation('K1ABC', 'FN42');
+    const decode = (text) => qso.onDecodes({ slot: 1, decodes: [{ text, bits: transmitter.prepare(text).c77, snr: 0 }] });
+    const seen = [qso.qsoWith];
+    qso.callCq({ even: true });
+    seen.push(qso.qsoWith);
+    decode('K1ABC WA9XYZ EN52');
+    seen.push(qso.qsoWith);
+    decode('K1ABC WA9XYZ R-05');
+    seen.push(qso.qsoWith);
+    qso.seq.afterTransmit('tx4');
+    seen.push(qso.qsoWith);
+    decode('K1ABC WA9XYZ R-05'); // they missed my RR73
+    assert.equal(qso.state, 'signoff');
+    seen.push(qso.qsoWith);
+    assert.deepEqual(seen, [null, null, 'WA9XYZ', 'WA9XYZ', null, null]);
+});

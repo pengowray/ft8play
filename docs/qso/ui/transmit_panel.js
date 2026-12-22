@@ -44,10 +44,9 @@ export class TransmitPanel {
      * @param {{clock: import('../slot_clock.js').SlotClock, transmitter: import('../tx.js').Transmitter,
      *          qso: import('../qso_controller.js').QsoController, radio: import('../radio/radio_control.js').RadioControl,
      *          testMode: () => boolean, waterfall: import('../waterfall.js').Waterfall,
-     *          onError: (message: string) => void, onAnswerChange: (label: string, blocker: Node|null, answered: boolean) => void,
+     *          onError: (message: string) => void, onAnswerChange: (answer: object) => void,
      *          onDeselect: () => void}} options
-     *   onAnswerChange: what the Answer button says for the selected message, what is missing if it
-     *   is disabled, and whether the message has been answered already
+     *   onAnswerChange: the Answer button for the selected message (see BandActivity.setAnswer)
      *   onDeselect: the selected message's QSO is complete, so it is no longer selected
      */
     constructor({ clock, transmitter, qso, radio, testMode, waterfall, onError, onAnswerChange, onDeselect }) {
@@ -152,8 +151,12 @@ export class TransmitPanel {
     answerSelected() {
         const d = this.selectedDecode;
         if (!d || this.qso.blocker()) return; // the reason is shown beside the Answer button
-        this.answered = d;
-        if (!this.qso.answer(d)) this.onError(`Can't answer "${d.text}": the sender's full callsign isn't in the message.`);
+        const previous = this.answered;
+        this.answered = d; // before answer(), which renders
+        if (this.qso.answer(d)) return;
+        this.answered = previous;
+        this.render();
+        this.onError(`Can't answer "${d.text}": the sender's full callsign isn't in the message.`);
     }
 
     render() {
@@ -178,18 +181,23 @@ export class TransmitPanel {
         $('qso-state').textContent = state;
 
         const blocker = qso.blocker();
-        $('call-cq').disabled = !!blocker;
+        const { qsoWith } = qso;
+        // Calling CQ would drop the QSO, so Stop QSO has to be pressed first.
+        $('call-cq').disabled = !!blocker || !!qsoWith || qso.state === STATE.CQ;
         const answer = $('answer');
         const d = this.selectedDecode;
-        const dx = d ? parseMessageParts(d.bits, d.text)?.from?.text : null;
-        answer.hidden = !d;
-        answer.textContent = dx ? `Answer ${dx.replace(/[<>]/g, '')}` : 'Answer';
+        const dx = d ? parseMessageParts(d.bits, d.text)?.from?.text?.replace(/[<>]/g, '') : null;
+        // The station of the current QSO is answered automatically.
+        const hidden = !d || (!!qsoWith && dx === qsoWith);
+        const label = `${qsoWith ? 'Stop QSO and answer' : 'Answer'} ${dx ?? ''}`.trim();
+        answer.hidden = hidden;
+        answer.textContent = label;
         answer.disabled = !!blocker;
         // One filled button at a time: Answer for a newly selected message, then Enable transmit
-        // while a message is waiting to be sent.
-        const toAnswer = !!d && d !== this.answered;
+        // while a message is waiting to be sent. Never during a QSO, which Answer would stop.
+        const toAnswer = !hidden && !qsoWith && d !== this.answered;
         answer.classList.toggle('primary', toAnswer);
-        this.onAnswerChange(answer.textContent, blockerLink(blocker, 'answer'), !toAnswer);
+        this.onAnswerChange({ hidden, label, blocker: blockerLink(blocker, 'answer'), primary: toAnswer });
         const enable = $('tx-enable');
         enable.textContent = qso.enabled ? 'Transmit enabled' : 'Enable transmit';
         enable.title = qso.enabled ? 'Press to turn transmit off' : '';
@@ -201,14 +209,15 @@ export class TransmitPanel {
         if (seq?.txEven != null) $('tx-parity').value = seq.txEven ? 'even' : 'odd';
 
         // The six messages, with the next one marked. Click one to send it next. Not after a QSO:
-        // they are for the station already worked.
+        // they are for the station already worked. Tx1 to Tx5 need the other station's callsign.
         const list = $('tx-messages');
         const msgs = seq && (qso.state !== STATE.DONE || qso.next) ? seq.messages() : null;
         list.hidden = !msgs;
         if (msgs) {
             const next = qso.next?.key;
             const sending = transmitter.current?.key;
-            list.replaceChildren(...['tx1', 'tx2', 'tx3', 'tx4', 'tx5', 'tx6'].map((key) => {
+            const keys = seq.dxCall ? ['tx1', 'tx2', 'tx3', 'tx4', 'tx5', 'tx6'] : ['tx6'];
+            list.replaceChildren(...keys.map((key) => {
                 const li = document.createElement('li');
                 li.className = [key === next ? 'next' : '', key === sending ? 'sending' : ''].join(' ').trim();
                 li.innerHTML = `<span class="tx-key">${key.replace('tx', 'Tx')}</span><span></span>`;

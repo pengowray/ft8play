@@ -35,13 +35,17 @@ const onError = (message) => receive.showError(message);
 const testMode = () => receive.testMode;
 const transmit = new TransmitPanel({
     clock, transmitter, qso, radio, testMode, waterfall, onError,
-    onAnswerChange: (label, blocker, answered) => bandActivity.setAnswer(label, blocker, answered),
+    onAnswerChange: (answer) => bandActivity.setAnswer(answer),
     onDeselect: () => bandActivity.deselect(),
 });
 const bandActivity = new BandActivity(document.querySelector('.band-activity'), {
     onHover: (d) => waterfall.showSignal(d ? d.freqHz : null),
     onSelect: (d) => transmit.select(d),
-    onPick: (d) => { transmit.select(d); transmit.answerSelected(); },
+    onPick: (d) => {
+        transmit.select(d);
+        // During a QSO this only selects the message: its Answer button says that the QSO will stop.
+        if (!qso.qsoWith) transmit.answerSelected();
+    },
     onAnswer: () => {
         transmit.answerSelected();
         // The next step is Enable transmit, in the panel below the list.

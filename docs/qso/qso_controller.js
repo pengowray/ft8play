@@ -77,28 +77,40 @@ export class QsoController extends EventTarget {
         return this.clock.slotStart(this.clock.isEvenSlot(slot) === this.seq.txEven ? slot : slot + 1);
     }
 
+    /** The station of a QSO that has begun (they have answered me) and is not logged yet, or null. */
+    get qsoWith() {
+        const { state, seq } = this;
+        if (state !== STATE.REPORT_SENT && state !== STATE.ROGER_SENT && state !== STATE.SIGNING_OFF) return null;
+        return seq.completed?.dxCall === seq.dxCall ? null : seq.dxCall;
+    }
+
     newSequencer() {
-        this.seq = new Sequencer({ myCall: this.myCall, myGrid: this.myGrid, now: () => this.clock.now() });
-        this.override = null;
-        return this.seq;
+        return new Sequencer({ myCall: this.myCall, myGrid: this.myGrid, now: () => this.clock.now() });
+    }
+
+    /** Switches to a new CQ or QSO. A message of the previous one is stopped, even if it is on air. */
+    startWith(seq) {
+        this.stopQso();
+        this.seq = seq;
+        this.changed();
+        this.maybeBook();
     }
 
     callCq({ even }) {
         if (this.blocker()) return false;
-        this.newSequencer().callCq({ even });
-        this.changed();
-        this.maybeBook();
+        const seq = this.newSequencer();
+        seq.callCq({ even });
+        this.startWith(seq);
         return true;
     }
 
-    /** Answer a decode the user picked. */
+    /** Answer a decode the user picked. If it can't be answered, the current QSO continues. */
     answer(decode) {
         if (this.blocker()) return false;
-        const ok = this.newSequencer().answer(decode, { slotEven: this.clock.isEvenSlot(decode.slot) });
-        if (!ok) this.seq = null;
-        this.changed();
-        this.maybeBook();
-        return ok;
+        const seq = this.newSequencer();
+        if (!seq.answer(decode, { slotEven: this.clock.isEvenSlot(decode.slot) })) return false;
+        this.startWith(seq);
+        return true;
     }
 
     /** Send one of the standard messages next instead of the sequencer's choice. */
@@ -188,7 +200,7 @@ export class QsoController extends EventTarget {
         try {
             const prepared = this.tx.prepare(next.text);
             this.booked = slot;
-            await this.tx.schedule({ ...prepared, key: next.key }, { slot, freqHz: this.txFreqHz });
+            await this.tx.schedule({ ...prepared, key: next.key, seq: this.seq }, { slot, freqHz: this.txFreqHz });
         } catch (err) {
             this.lastError = err.message;
             this.changed();
@@ -203,7 +215,7 @@ export class QsoController extends EventTarget {
             this.maybeBook();
             return;
         }
-        if (!tx.halted && this.seq) {
+        if (!tx.halted && this.seq && tx.seq === this.seq) {
             const before = this.state;
             this.seq.afterTransmit(tx.key);
             this.override = null;
