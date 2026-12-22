@@ -12,14 +12,15 @@ import { $, store } from './dom.js';
 const TX_FREQ_MIN_HZ = 200;
 const TX_FREQ_MAX_HZ = 2950;
 
+// Short enough for one line, or the buttons below move when the state changes.
 const STATE_TEXT = {
     [STATE.IDLE]: () => 'Not in a QSO',
     [STATE.CQ]: () => 'Calling CQ, waiting for a reply',
     [STATE.CALLING]: (s) => `Calling ${s.dxCall}, waiting for a report`,
-    [STATE.REPORT_SENT]: (s) => `In QSO with ${s.dxCall} · report ${s.sentReport} sent, waiting for theirs`,
+    [STATE.REPORT_SENT]: (s) => `In QSO with ${s.dxCall} · report ${s.sentReport} sent`,
     [STATE.ROGER_SENT]: (s) => `In QSO with ${s.dxCall} · report ${s.rcvdReport} received`,
     [STATE.SIGNING_OFF]: (s) => `In QSO with ${s.dxCall} · signing off`,
-    [STATE.DONE]: (s) => `QSO with ${s.dxCall} complete, added to the log`,
+    [STATE.DONE]: (s) => `QSO with ${s.dxCall} complete and logged`,
 };
 
 // What is missing (see QsoController.blocker): the field to fill in, and the text.
@@ -42,12 +43,14 @@ export class TransmitPanel {
      * @param {{clock: import('../slot_clock.js').SlotClock, transmitter: import('../tx.js').Transmitter,
      *          qso: import('../qso_controller.js').QsoController, radio: import('../radio/radio_control.js').RadioControl,
      *          testMode: () => boolean, waterfall: import('../waterfall.js').Waterfall,
-     *          onError: (message: string) => void, onAnswerChange: (label: string, blocker: Node|null, answered: boolean) => void}} options
+     *          onError: (message: string) => void, onAnswerChange: (label: string, blocker: Node|null, answered: boolean) => void,
+     *          onDeselect: () => void}} options
      *   onAnswerChange: what the Answer button says for the selected message, what is missing if it
      *   is disabled, and whether the message has been answered already
+     *   onDeselect: the selected message's QSO is complete, so it is no longer selected
      */
-    constructor({ clock, transmitter, qso, radio, testMode, waterfall, onError, onAnswerChange }) {
-        Object.assign(this, { clock, transmitter, qso, radio, testMode, waterfall, onError, onAnswerChange });
+    constructor({ clock, transmitter, qso, radio, testMode, waterfall, onError, onAnswerChange, onDeselect }) {
+        Object.assign(this, { clock, transmitter, qso, radio, testMode, waterfall, onError, onAnswerChange, onDeselect });
         this.selectedDecode = null;
         this.answered = null; // the last decode answered
         this.setUpSettings();
@@ -155,6 +158,10 @@ export class TransmitPanel {
     render() {
         const { qso, transmitter } = this;
         const seq = qso.seq;
+        if (qso.state === STATE.DONE && this.selectedDecode && this.selectedDecode === this.answered) {
+            this.selectedDecode = null; // don't offer to answer the station just worked
+            this.onDeselect();
+        }
         let state = STATE_TEXT[qso.state](seq ?? {});
         if (seq?.gaveUp) state = seq.dxCall ? `No reply from ${seq.dxCall}; stopped calling` : 'No reply to CQ; stopped calling';
         if (qso.next && !qso.enabled) {

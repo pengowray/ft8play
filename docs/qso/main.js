@@ -36,6 +36,7 @@ const testMode = () => receive.testMode;
 const transmit = new TransmitPanel({
     clock, transmitter, qso, radio, testMode, waterfall, onError,
     onAnswerChange: (label, blocker, answered) => bandActivity.setAnswer(label, blocker, answered),
+    onDeselect: () => bandActivity.deselect(),
 });
 const bandActivity = new BandActivity(document.querySelector('.band-activity'), {
     onHover: (d) => waterfall.showSignal(d ? d.freqHz : null),

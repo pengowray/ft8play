@@ -24,6 +24,7 @@ export class BandActivity {
         this.onSelect = onSelect; // click: select a decode
         this.onPick = onPick;     // double-click or Enter: answer it
         this.selected = null;     // the selected decode
+        this.hasSelected = false; // a message has been selected at least once
         this.justSelected = false; // selected since the last slot was added
         this.scroller = root.querySelector('.ba-scroll');
         // Row under the selected message with an Answer button. Shown when the Transmit panel, which
@@ -61,7 +62,7 @@ export class BandActivity {
         if (start != null && receivedSeconds != null && receivedSeconds < 13) {
             title += ` · only ${receivedSeconds.toFixed(0)} s of this slot received`;
         }
-        if (decodes.length && !this.selected) this.help.hidden = false;
+        if (decodes.length && !this.hasSelected) this.help.hidden = false;
         if (same) {
             Object.assign(same, { title, decodes, receivedSeconds });
             this.renderSlot(same);
@@ -146,11 +147,24 @@ export class BandActivity {
         this.table.querySelector('.ba-selected')?.classList.remove('ba-selected');
         this.selected = d;
         this.justSelected = true;
+        this.hasSelected = true;
         this.help.hidden = true;
         tr.classList.add('ba-selected');
         tr.after(this.answerRow);
         this.onSelect(d);
         this.answerRow.scrollIntoView({ block: 'nearest' }); // the end of the list box may hide it
+    }
+
+    deselect() {
+        this.table.querySelector('.ba-selected')?.classList.remove('ba-selected');
+        const { answerRow, scroller } = this;
+        // Keep the messages in view in place if the Answer button was above them.
+        const above = answerRow.isConnected && answerRow.getBoundingClientRect().top < scroller.getBoundingClientRect().top;
+        const height = answerRow.offsetHeight;
+        answerRow.remove();
+        if (above) scroller.scrollTop -= height;
+        this.selected = null;
+        this.justSelected = false;
     }
 
     /**
