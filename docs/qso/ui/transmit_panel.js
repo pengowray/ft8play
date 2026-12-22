@@ -6,6 +6,7 @@ import { SOUND_CARD } from '../tx.js';
 import { STATE } from '../sequencer.js';
 import { PARTNER } from '../sources/test_signals.js';
 import { parseMessageParts } from '../../ft8_parts.js';
+import { utcTime } from '../band_activity.js';
 import { $, store } from './dom.js';
 
 const TX_FREQ_MIN_HZ = 200;
@@ -41,8 +42,9 @@ export class TransmitPanel {
      * @param {{clock: import('../slot_clock.js').SlotClock, transmitter: import('../tx.js').Transmitter,
      *          qso: import('../qso_controller.js').QsoController, radio: import('../radio/radio_control.js').RadioControl,
      *          testMode: () => boolean, waterfall: import('../waterfall.js').Waterfall,
-     *          onError: (message: string) => void, onAnswerChange: (label: string, blocker: Node|null) => void}} options
-     *   onAnswerChange: what the Answer button says for the selected message, and what is missing if it is disabled
+     *          onError: (message: string) => void, onAnswerChange: (label: string, blocker: Node|null, answered: boolean) => void}} options
+     *   onAnswerChange: what the Answer button says for the selected message, what is missing if it
+     *   is disabled, and whether the message has been answered already
      */
     constructor({ clock, transmitter, qso, radio, testMode, waterfall, onError, onAnswerChange }) {
         Object.assign(this, { clock, transmitter, qso, radio, testMode, waterfall, onError, onAnswerChange });
@@ -159,12 +161,10 @@ export class TransmitPanel {
             // Nothing is being sent, so don't say "calling".
             if (qso.state === STATE.CQ) state = 'CQ ready to send';
             if (qso.state === STATE.CALLING) state = `Call to ${seq.dxCall} ready to send`;
-            if (qso.state !== STATE.CQ && qso.state !== STATE.CALLING) state += ' · transmit is off';
         }
         $('qso-state').textContent = state;
 
         const blocker = qso.blocker();
-        document.querySelector('.qso .tx-blocker').replaceChildren(...(blocker ? [blockerLink(blocker, 'transmit')] : []));
         $('call-cq').disabled = !!blocker;
         const answer = $('answer');
         const d = this.selectedDecode;
@@ -172,12 +172,11 @@ export class TransmitPanel {
         answer.hidden = !d;
         answer.textContent = dx ? `Answer ${dx.replace(/[<>]/g, '')}` : 'Answer';
         answer.disabled = !!blocker;
-        this.onAnswerChange(answer.textContent, blockerLink(blocker, 'answer'));
-
         // One filled button at a time: Answer for a newly selected message, then Enable transmit
         // while a message is waiting to be sent.
         const toAnswer = !!d && d !== this.answered;
         answer.classList.toggle('primary', toAnswer);
+        this.onAnswerChange(answer.textContent, blockerLink(blocker, 'answer'), !toAnswer);
         const enable = $('tx-enable');
         enable.textContent = qso.enabled ? 'Transmit enabled' : 'Enable transmit';
         enable.title = qso.enabled ? 'Press to turn transmit off' : '';
@@ -188,9 +187,10 @@ export class TransmitPanel {
         $('stop-qso').textContent = qso.state === STATE.CQ ? 'Stop CQ' : 'Stop QSO';
         if (seq?.txEven != null) $('tx-parity').value = seq.txEven ? 'even' : 'odd';
 
-        // The six messages, with the next one marked. Click one to send it next.
+        // The six messages, with the next one marked. Click one to send it next. Not after a QSO:
+        // they are for the station already worked.
         const list = $('tx-messages');
-        const msgs = seq?.messages() ?? null;
+        const msgs = seq && (qso.state !== STATE.DONE || qso.next) ? seq.messages() : null;
         list.hidden = !msgs;
         if (msgs) {
             const next = qso.next?.key;
@@ -206,7 +206,7 @@ export class TransmitPanel {
             }));
         }
         this.renderHelp();
-        this.renderBanner();
+        this.renderTransmitting();
     }
 
     renderHelp() {
@@ -217,8 +217,9 @@ export class TransmitPanel {
             : `Transmit audio goes to the audio output chosen above. PTT: ${this.radio.pttDescription}. Transmitting needs an amateur radio licence.`;
     }
 
-    /** The "Transmitting" banner at the top of the page; called about 10 times a second. */
-    renderBanner() {
+    /** What changes with time: the "Transmitting" banner at the top of the page, and the line under
+        Enable transmit. Called about 10 times a second. */
+    renderTransmitting() {
         const tx = this.transmitter.current;
         const now = this.clock.now();
         const on = tx && now >= tx.slotStart;
@@ -228,5 +229,18 @@ export class TransmitPanel {
             const left = Math.max(0, (tx.audioEnd - now) / 1000);
             $('tx-banner-text').textContent = `${tx.sent} · ${tx.freqHz} Hz · ${left.toFixed(0)} s left`;
         }
+
+        // The Halt TX beside Enable transmit is quiet while there is nothing to stop. It still works.
+        document.body.classList.toggle('tx-idle', !tx && !this.qso.enabled);
+        const blocker = this.qso.enabled ? null : this.qso.blocker();
+        const next = this.qso.nextTxTime;
+        const status = blocker ? `missing ${blocker}`
+            : on ? 'Sending now'
+            : !this.qso.enabled ? 'Transmit is off'
+            : next != null ? `Next transmission at ${utcTime(next)} UTC`
+            : 'Nothing to send';
+        if (status === this.status) return; // so that the link isn't replaced while it is being pressed
+        this.status = status;
+        $('tx-status').replaceChildren(blocker ? blockerLink(blocker, 'transmit') : status);
     }
 }

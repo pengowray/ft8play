@@ -65,3 +65,26 @@ test('halting while the audio output is starting: no audio is played', async () 
     assert.equal(sources, 0);
     assert.equal(transmitter.current, null);
 });
+
+test('nextTxTime: the start of the next slot of the right parity, only while transmit is enabled', () => {
+    let now = EVEN_SLOT_MS + 5000; // too late to send in this slot
+    const clock = new SlotClock({ now: () => now });
+    const transmitter = new Transmitter({ clock });
+    transmitter.output = null;
+    const qso = new QsoController({ clock, transmitter });
+    qso.setStation('K1ABC', 'FN42');
+    qso.callCq({ even: true });
+    assert.equal(qso.nextTxTime, null, 'transmit is off');
+    qso.setEnabled(true);
+    assert.equal(qso.nextTxTime, EVEN_SLOT_MS + 30000);
+    qso.seq.txEven = false;
+    assert.equal(qso.nextTxTime, EVEN_SLOT_MS + 15000);
+    now = EVEN_SLOT_MS + 14800;
+    qso.tick(); // books the slot at 15 s
+    assert.ok(transmitter.current);
+    assert.equal(qso.nextTxTime, EVEN_SLOT_MS + 15000);
+    now = EVEN_SLOT_MS + 16000; // sending; the one after it is two slots later
+    assert.equal(qso.nextTxTime, EVEN_SLOT_MS + 45000);
+    qso.halt();
+    assert.equal(qso.nextTxTime, null);
+});

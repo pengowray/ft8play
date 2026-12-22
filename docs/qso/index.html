@@ -126,7 +126,6 @@
         <table>
             <thead>
                 <tr>
-                    <th scope="col">UTC</th>
                     <th scope="col" title="Signal-to-noise ratio in a 2500 Hz bandwidth (approximate)">SNR (dB)</th>
                     <th scope="col" title="Time offset of the signal from its expected start, in seconds. Positive means late.">DT (s)</th>
                     <th scope="col" title="Audio frequency of the signal's lowest tone, in Hz">Freq (Hz)</th>
@@ -135,9 +134,9 @@
             </thead>
         </table>
         </div>
-        <template><tr class="ba-answer"><td colspan="5"><button type="button" class="primary"></button><p class="tx-blocker"></p></td></tr></template>
+        <template><tr class="ba-answer"><td colspan="4"><button type="button" class="primary"></button><p class="tx-blocker"></p></td></tr></template>
         <p class="ba-empty">No messages decoded yet. Messages appear at the end of each 15 s slot.</p>
-        <p class="help">To answer a station, select its message and press Answer<span class="mouse-only">, or double-click the message</span>.</p>
+        <p class="help" hidden>To answer a station, select its message and press Answer<span class="mouse-only">, or double-click the message</span>.</p>
     </section>
 
     <section class="qso" aria-labelledby="qso-heading">
@@ -152,7 +151,7 @@
             <button type="button" id="tx-enable" class="tx-enable" aria-pressed="false">Enable transmit</button>
             <button type="button" class="halt" data-halt>Halt TX</button>
         </div>
-        <p class="tx-blocker"></p>
+        <p id="tx-status" class="tx-status"></p>
         <div class="qso-actions">
             <button type="button" id="call-cq">Call CQ</button>
             <button type="button" id="answer" hidden></button>

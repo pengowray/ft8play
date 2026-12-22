@@ -66,6 +66,16 @@ export class QsoController extends EventTarget {
         return this.override ?? this.seq?.next ?? null;
     }
 
+    /** When the next message will be sent: the start of its slot (ms), or null if none will be. */
+    get nextTxTime() {
+        const now = this.clock.now();
+        const tx = this.tx.current;
+        if (tx && tx.slotStart > now) return tx.slotStart;
+        if (!this.enabled || !this.next) return null;
+        const slot = this.clock.slotIndex(now) + 1;
+        return this.clock.slotStart(this.clock.isEvenSlot(slot) === this.seq.txEven ? slot : slot + 1);
+    }
+
     newSequencer() {
         this.seq = new Sequencer({ myCall: this.myCall, myGrid: this.myGrid, now: () => this.clock.now() });
         this.override = null;

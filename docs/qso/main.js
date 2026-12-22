@@ -35,7 +35,7 @@ const onError = (message) => receive.showError(message);
 const testMode = () => receive.testMode;
 const transmit = new TransmitPanel({
     clock, transmitter, qso, radio, testMode, waterfall, onError,
-    onAnswerChange: (label, blocker) => bandActivity.setAnswer(label, blocker),
+    onAnswerChange: (label, blocker, answered) => bandActivity.setAnswer(label, blocker, answered),
 });
 const bandActivity = new BandActivity(document.querySelector('.band-activity'), {
     onHover: (d) => waterfall.showSignal(d ? d.freqHz : null),
@@ -126,7 +126,7 @@ setInterval(() => {
     clockDisplay.render();
     receive.renderLevel();
     qso.tick();
-    transmit.renderBanner();
+    transmit.renderTransmitting();
 }, 100);
 clockDisplay.render();
 receive.render();

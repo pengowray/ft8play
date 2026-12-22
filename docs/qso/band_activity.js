@@ -19,6 +19,7 @@ export class BandActivity {
         this.root = root;
         this.table = root.querySelector('table');
         this.empty = root.querySelector('.ba-empty');
+        this.help = root.querySelector('.help'); // how to answer: until a message is selected
         this.onHover = onHover;
         this.onSelect = onSelect; // click: select a decode
         this.onPick = onPick;     // double-click or Enter: answer it
@@ -60,12 +61,13 @@ export class BandActivity {
         if (start != null && receivedSeconds != null && receivedSeconds < 13) {
             title += ` · only ${receivedSeconds.toFixed(0)} s of this slot received`;
         }
+        if (decodes.length && !this.selected) this.help.hidden = false;
         if (same) {
             Object.assign(same, { title, decodes, receivedSeconds });
             this.renderSlot(same);
             return;
         }
-        const s = { key: slot, time, title, decodes, receivedSeconds, tbody: document.createElement('tbody') };
+        const s = { key: slot, title, decodes, receivedSeconds, tbody: document.createElement('tbody') };
         this.slots.unshift(s);
         this.renderSlot(s);
         // Where the list scrolls in its own box (see qso.css), keep the messages in place if the
@@ -94,7 +96,7 @@ export class BandActivity {
         const header = document.createElement('tr');
         header.className = 'ba-slot';
         const th = document.createElement('th');
-        th.colSpan = 5;
+        th.colSpan = 4;
         th.scope = 'rowgroup';
         th.textContent = s.title;
         header.appendChild(th);
@@ -105,7 +107,6 @@ export class BandActivity {
             const kind = this.classify(d.text);
             if (kind) tr.className = `ba-${kind}`;
             const cells = [
-                s.time ?? '',
                 d.snr == null ? '' : String(Math.round(d.snr)),
                 d.dt.toFixed(1).replace(/^-0\.0$/, '0.0'),
                 String(Math.round(d.freqHz)),
@@ -114,7 +115,7 @@ export class BandActivity {
             cells.forEach((value, i) => {
                 const td = document.createElement('td');
                 td.textContent = value;
-                if (i === 4) {
+                if (i === 3) {
                     td.className = 'ba-msg';
                     if (kind === 'to-me') {
                         const tag = document.createElement('span');
@@ -138,15 +139,6 @@ export class BandActivity {
                 rows.push(this.answerRow);
             }
         }
-        if (s.decodes.length === 0) {
-            const tr = document.createElement('tr');
-            const td = document.createElement('td');
-            td.colSpan = 5;
-            td.className = 'ba-none';
-            td.textContent = 'No messages decoded in this slot.';
-            tr.appendChild(td);
-            rows.push(tr);
-        }
         s.tbody.replaceChildren(...rows);
     }
 
@@ -154,6 +146,7 @@ export class BandActivity {
         this.table.querySelector('.ba-selected')?.classList.remove('ba-selected');
         this.selected = d;
         this.justSelected = true;
+        this.help.hidden = true;
         tr.classList.add('ba-selected');
         tr.after(this.answerRow);
         this.onSelect(d);
@@ -164,11 +157,13 @@ export class BandActivity {
      * What the Answer button under the selected message says, and what is missing if it is disabled.
      * @param {string} label
      * @param {Node|null} blocker
+     * @param {boolean} answered the button is filled only until the message is answered
      */
-    setAnswer(label, blocker) {
+    setAnswer(label, blocker, answered) {
         const button = this.answerRow.querySelector('button');
         button.textContent = label;
         button.disabled = !!blocker;
+        button.classList.toggle('primary', !answered);
         this.answerRow.querySelector('.tx-blocker').replaceChildren(...(blocker ? [blocker] : []));
     }
 
@@ -176,5 +171,6 @@ export class BandActivity {
         for (const s of this.slots) s.tbody.remove();
         this.slots = [];
         this.empty.hidden = false;
+        this.help.hidden = true;
     }
 }
