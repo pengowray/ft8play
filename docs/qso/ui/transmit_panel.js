@@ -177,7 +177,7 @@ export class TransmitPanel {
             this.onDeselect();
         }
         let state = STATE_TEXT[qso.state](seq ?? {});
-        if (qso.stoppedQso) state = `QSO with ${qso.stoppedQso} abandoned, not logged`;
+        if (qso.stoppedQso) state = `${qso.stoppedQso}: QSO abandoned, not logged`;
         if (seq?.gaveUp) state = seq.dxCall ? `No reply from ${seq.dxCall}; stopped calling` : 'No reply to CQ; stopped calling';
         if (qso.next && !qso.enabled) {
             // Nothing is being sent, so don't say "calling".
@@ -203,10 +203,11 @@ export class TransmitPanel {
         answer.hidden = hidden;
         answer.textContent = label;
         answer.disabled = !!blocker;
-        // One filled button at a time: Answer for a newly selected message, then Enable transmit
-        // while a message is waiting to be sent. Never during a QSO, which Answer would stop.
+        // One filled button at a time: Call CQ while there is nothing else to do, Answer for a newly
+        // selected message, then Enable transmit while a message is waiting to be sent. Never during a QSO, which Answer would stop.
         const toAnswer = !hidden && !qsoWith && d !== this.answered;
         answer.classList.toggle('primary', toAnswer);
+        $('call-cq').classList.toggle('primary', !toAnswer && !qso.next && !blocker);
         this.onAnswerChange({ hidden, label, blocker: blockerLink(blocker, 'answer'), primary: toAnswer });
         const enable = $('tx-enable');
         enable.textContent = qso.enabled ? 'Transmit enabled' : 'Enable transmit';

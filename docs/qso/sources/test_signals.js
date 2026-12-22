@@ -11,15 +11,16 @@ import { Sequencer, STATE } from '../sequencer.js';
 export const PARTNER = { call: 'WA9XYZ', grid: 'EN52', freqHz: 1250 };
 
 // Two QSOs in progress plus some CQs. Even and odd slots carry different stations, as on air.
-// Example callsigns in the style of the WSJT-X documentation.
+// Example callsigns in the style of the WSJT-X documentation, but not its K1ABC, which people may
+// enter as My call.
 export const SCRIPT = {
     even: [
-        ['CQ K1ABC FN42', 'W9XYZ K1ABC -11', 'W9XYZ K1ABC RR73', 'CQ K1ABC FN42'],
+        ['CQ W1DEF FN42', 'W9XYZ W1DEF -11', 'W9XYZ W1DEF RR73', 'CQ W1DEF FN42'],
         ['CQ DX PA9XYZ JO22', 'CQ DX PA9XYZ JO22', 'KA1ABC PA9XYZ -05', 'KA1ABC PA9XYZ RR73'],
         ['CQ POTA G4ABC IO91', 'CQ POTA G4ABC IO91', 'CQ POTA G4ABC IO91', 'CQ POTA G4ABC IO91'],
     ],
     odd: [
-        ['K1ABC W9XYZ EN37', 'K1ABC W9XYZ R-09', 'K1ABC W9XYZ 73', 'CQ W9XYZ EN37'],
+        ['W1DEF W9XYZ EN37', 'W1DEF W9XYZ R-09', 'W1DEF W9XYZ 73', 'CQ W9XYZ EN37'],
         ['PA9XYZ KA1ABC FN43', 'PA9XYZ KA1ABC R-12', 'PA9XYZ KA1ABC 73', 'CQ KA1ABC FN43'],
         ['CQ WB9XYZ EN52', 'CQ WB9XYZ EN52', 'G4ABC WB9XYZ -17', 'G4ABC WB9XYZ RR73'],
     ],
