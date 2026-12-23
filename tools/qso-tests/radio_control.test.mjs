@@ -168,3 +168,22 @@ test('audio times follow the device clock when it is set', (t) => {
     Date.now = () => now() + 5000;
     assert.ok(Math.abs(perfToDeviceTime(perf) - before - 5000) < 25);
 });
+
+test('a frequency chosen after a transmission replaces one chosen during it', async () => {
+    const { port, radio } = await connected();
+    await radio.setFrequency(14074000);
+    await radio.ptt(true);
+    await radio.setFrequency(7074000);
+    assert.deepEqual([radio.frequency, radio.targetHz], [14074000, 7074000], 'tuned when the transmission ends');
+    const unkeyed = radio.ptt(false);
+    await radio.setFrequency(14074000);
+    await unkeyed;
+    assert.deepEqual([radio.frequency, radio.targetHz], [14074000, 14074000]);
+    assert.equal(port.log.filter((c) => c.startsWith('FA') && c.includes('7074000') && !c.includes('14074000')).length, 0);
+    // Without another choice, it is used.
+    await radio.ptt(true);
+    await radio.setFrequency(7074000);
+    await radio.ptt(false);
+    assert.deepEqual([radio.frequency, radio.targetHz], [7074000, 7074000]);
+    await radio.disconnect();
+});

@@ -45,6 +45,7 @@ export class RadioControl extends EventTarget {
         this.stream = null;    // TrusdxStream (audio both ways) when method is 'trusdx'
         this.connecting = false;
         this.laterHz = null;   // frequency chosen during a transmission, set after it
+        this.tuningHz = null;  // frequency being set now
         this.port = null;
         this.pttOn = false;
         // performance.now() after which the radio has surely stopped transmitting. pttOn is not
@@ -200,11 +201,23 @@ export class RadioControl extends EventTarget {
     /** Tunes the radio. During a transmission, it is tuned when the transmission ends. */
     async setFrequency(hz) {
         if (this.pttOn) { this.laterHz = hz; return null; }
-        await this.stream?.settled();
-        if (!this.radio) return null;
-        const f = await this.radio.setFrequency(hz);
+        this.laterHz = null; // replaced by this one
+        this.tuningHz = hz;
+        let f;
+        try {
+            await this.stream?.settled();
+            if (!this.radio) return null;
+            f = await this.radio.setFrequency(hz);
+        } finally {
+            if (this.tuningHz === hz) this.tuningHz = null;
+        }
         this.changed();
         return f;
+    }
+
+    /** The radio's frequency, or the one it is about to be tuned to. */
+    get targetHz() {
+        return this.laterHz ?? this.tuningHz ?? this.frequency;
     }
 
     async refresh() {

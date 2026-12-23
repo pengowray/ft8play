@@ -192,12 +192,14 @@ button.quiet:hover:not(:disabled) { color: var(--text); text-decoration: underli
 .band-activity td.ba-msg { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
 .band-activity thead th { color: var(--muted); font-weight: 600; font-size: 13px; font-family: inherit; border-bottom: 1px solid var(--line); }
 .ba-slot th { text-align: left; background: var(--slot-bg); color: var(--muted); font-weight: 600; font-size: 13px; padding-top: 5px; padding-bottom: 5px; white-space: normal; }
+.ba-earlier th { text-align: left; font-size: 14px; font-weight: 600; padding-top: 14px; }
+.ba-elsewhere td { color: var(--muted); }
 .ba-to-me td { background: var(--to-me-bg); font-weight: 600; }
 .ba-to-me td:first-child { box-shadow: inset 4px 0 0 var(--to-me-edge); }
 .ba-cq td { background: var(--cq-bg); }
 .ba-tag { white-space: nowrap; margin-left: 8px; font: 600 11px system-ui, sans-serif; padding: 1px 6px; border-radius: 9px; background: var(--to-me-edge); color: #000; vertical-align: 1px; }
 /* Quieter than "To you": there are many of these. */
-.ba-own .ba-tag { background: none; color: var(--muted); padding: 1px 0; }
+.ba-elsewhere .ba-tag:not(.ba-simulated), .ba-own .ba-tag { background: none; color: var(--muted); padding: 1px 0; }
 .ba-cq .ba-tag { background: none; color: var(--cq-text); padding: 1px 0; }
 .ba-msg .ba-tag.ba-worked { background: none; color: var(--muted); padding: 1px 0; }
 .ba-msg .ba-tag.ba-new-band { background: none; color: var(--cq-text); padding: 1px 0; }

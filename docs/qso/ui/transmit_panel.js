@@ -3,12 +3,12 @@
 // tx_banner.js.
 
 import { SOUND_CARD } from '../tx.js';
-import { STATE } from '../sequencer.js';
+import { STATE, canAnswer } from '../sequencer.js';
 import { TX_FREQ_MIN_HZ, TX_FREQ_MAX_HZ } from '../tx_freq.js';
 import { PARTNER } from '../sources/test_signals.js';
 import { findQmxs } from '../sources/qmx_audio.js';
 import { senderOf } from '../../ft8_parts.js';
-import { $, store } from './dom.js';
+import { $, placeName, store } from './dom.js';
 import { TxBanner } from './tx_banner.js';
 
 const RESULT_MS = 10000; // how long the result of Set TX to clear spot is shown
@@ -62,15 +62,15 @@ export class TransmitPanel {
     /**
      * @param {{clock: import('../slot_clock.js').SlotClock, transmitter: import('../tx.js').Transmitter,
      *          qso: import('../qso_controller.js').QsoController, radio: import('../radio/radio_control.js').RadioControl,
-     *          testMode: () => boolean, waterfall: import('../waterfall.js').Waterfall,
+     *          dial: import('../dial.js').Dial, testMode: () => boolean, waterfall: import('../waterfall.js').Waterfall,
      *          onError: (message: string) => void, onAnswerChange: (answer: object) => void,
      *          onDeselect: () => void, onSetClear: () => string|null}} options
      *   onAnswerChange: the Answer button for the selected message (see BandActivity.setAnswer)
      *   onSetClear: moves the transmit frequency to a clear spot, and returns the text of the result
      *   onDeselect: the selected message's QSO is complete, so it is no longer selected
      */
-    constructor({ clock, transmitter, qso, radio, testMode, waterfall, onError, onAnswerChange, onDeselect, onSetClear }) {
-        Object.assign(this, { clock, transmitter, qso, radio, testMode, waterfall, onError, onAnswerChange, onDeselect, onSetClear });
+    constructor({ clock, transmitter, qso, radio, dial, testMode, waterfall, onError, onAnswerChange, onDeselect, onSetClear }) {
+        Object.assign(this, { clock, transmitter, qso, radio, dial, testMode, waterfall, onError, onAnswerChange, onDeselect, onSetClear });
         this.selectedDecode = null;
         this.answered = null; // the last decode answered
         this.banner = new TxBanner({ clock, transmitter, qso, testMode });
@@ -340,12 +340,18 @@ export class TransmitPanel {
     answerSelected() {
         const d = this.selectedDecode;
         if (!d || $('answer').hidden || this.qso.blocker()) return; // a blocker is shown beside the button
-        const previous = this.answered;
+        if (!canAnswer(d)) { // checked first, so that the current QSO and band stay
+            this.onError(`Can't answer "${d.text}": the sender's full callsign isn't in the message.`);
+            return;
+        }
+        if (!this.dial.isTunedTo(d.dialHz)) {
+            // The Answer button says so. The user has to enable transmit after the change, because
+            // the antenna or, without CAT, the radio itself may still be on the other band.
+            this.qso.halt();
+            this.dial.set(d.dialHz);
+        }
         this.answered = d; // before answer(), which renders
-        if (this.qso.answer(d)) return;
-        this.answered = previous;
-        this.render();
-        this.onError(`Can't answer "${d.text}": the sender's full callsign isn't in the message.`);
+        this.qso.answer(d);
     }
 
     render() {
@@ -383,7 +389,8 @@ export class TransmitPanel {
         const dx = d ? senderOf(d) : null;
         // The station of the current QSO is answered automatically, and I can't answer myself.
         const hidden = !d || (!!qsoWith && dx === qsoWith) || dx === qso.myCall;
-        const label = `${qsoWith ? 'Abandon QSO and answer' : 'Answer'} ${dx ?? ''}`.trim();
+        const where = d && !this.dial.isTunedTo(d.dialHz) ? ` on ${placeName(d.dialHz, this.dial.hz)}` : '';
+        const label = `${qsoWith ? 'Abandon QSO and answer' : 'Answer'} ${dx ?? ''}${where}`.trim();
         answer.hidden = hidden;
         answer.textContent = label;
         answer.disabled = !!blocker;

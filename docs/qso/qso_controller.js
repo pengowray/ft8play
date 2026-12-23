@@ -8,7 +8,7 @@
 //   - transmitting is turned off when a QSO is complete, or when a call gets no reply
 //
 // Events (CustomEvent): 'change' (state, next message or transmitting changed),
-// 'logged' (detail: a completed QSO).
+// 'logged' (detail: a completed QSO, with the dial and audio frequencies it was made on).
 
 import { Sequencer, STATE } from './sequencer.js';
 
@@ -19,15 +19,17 @@ const LATE_START_SECONDS = 1.5;
 export class QsoController extends EventTarget {
     /**
      * @param {{clock: object, transmitter: import('./tx.js').Transmitter, receiving?: () => boolean,
-     *   occupiedIn?: (slot: number) => boolean}} options
+     *   occupiedIn?: (slot: number) => boolean, dialHz?: () => number|null}} options
      *   occupiedIn: whether another station was received on my transmit frequency in a slot
+     *   dialHz: the dial frequency now, for the log
      */
-    constructor({ clock, transmitter, receiving = () => false, occupiedIn = () => false }) {
+    constructor({ clock, transmitter, receiving = () => false, occupiedIn = () => false, dialHz = () => null }) {
         super();
         this.clock = clock;
         this.tx = transmitter;
         this.receiving = receiving;
         this.occupiedIn = occupiedIn;
+        this.dialHz = dialHz;
         this.myCall = '';
         this.myGrid = '';
         this.txFreqHz = 1500;
@@ -37,7 +39,7 @@ export class QsoController extends EventTarget {
         this.override = null;     // { key, text } chosen by the user instead of the sequencer's next
         this.booked = null;       // slot index of a booked transmission
         this.stoppedQso = null;   // station of a QSO the user stopped before it was complete
-        this.sent = [];           // my latest transmissions: { slot, text, freqHz }
+        this.sent = [];           // my latest transmissions: { slot, text, freqHz, seq, dialHz }
         // While calling CQ, one CQ is left out now and then to receive in that slot: a radio doesn't
         // receive while it transmits, so another station on my frequency would not be noticed.
         this.listenBetweenCqs = false;
@@ -55,8 +57,8 @@ export class QsoController extends EventTarget {
 
         this.tx.addEventListener('done', (e) => this.onTxDone(e.detail));
         this.tx.addEventListener('ptton', (e) => {
-            const { slot, sent, freqHz } = e.detail;
-            this.sent = [...this.sent.slice(-99), { slot, text: sent, freqHz }];
+            const { slot, sent, freqHz, seq } = e.detail;
+            this.sent = [...this.sent.slice(-99), { slot, text: sent, freqHz, seq, dialHz: this.dialHz() }];
         });
         for (const type of ['scheduled', 'ptton', 'audiostart', 'pttoff']) this.tx.addEventListener(type, () => this.changed());
     }
@@ -290,7 +292,10 @@ export class QsoController extends EventTarget {
         const c = this.seq?.completed;
         if (!c || c.loggedByController) return [];
         c.loggedByController = true;
-        this.dispatchEvent(new CustomEvent('logged', { detail: c }));
+        // The frequencies of my last transmission in the QSO: the user may have changed them since.
+        const last = this.sent.findLast((t) => t.seq === this.seq);
+        const detail = { ...c, dialHz: last?.dialHz ?? this.dialHz(), txFreqHz: last?.freqHz ?? this.txFreqHz };
+        this.dispatchEvent(new CustomEvent('logged', { detail }));
         return [c];
     }
 

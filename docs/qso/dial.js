@@ -14,15 +14,19 @@
 // Events (CustomEvent): 'change', detail { hz, from: 'user' | 'radio' }.
 
 const KEY = 'qso.dial';
+const KEEP_MS = 120000;  // how long earlier frequencies are remembered
+const SAME_HZ = 1000;    // stations are still within the received audio after a change this small
 
 export class Dial extends EventTarget {
-    /** @param {{storage?: Storage|null}} options */
-    constructor({ storage } = {}) {
+    /** @param {{storage?: Storage|null, now?: () => number}} options now: time in ms */
+    constructor({ storage, now = Date.now } = {}) {
         super();
+        this.now = now;
         try { this.storage = storage === undefined ? globalThis.localStorage ?? null : storage; } catch { this.storage = null; }
         let saved = null;
         try { saved = this.storage?.getItem(KEY) ?? this.storage?.getItem('qso.soundcardDial'); } catch { /* storage unavailable */ }
         this.hz = Number(saved) || null;
+        this.history = [{ hz: this.hz, since: -Infinity }]; // oldest first
     }
 
     /** The user chose a frequency. */
@@ -40,6 +44,30 @@ export class Dial extends EventTarget {
     update(hz, from) {
         const changed = hz !== this.hz;
         this.hz = hz;
+        if (changed) {
+            const now = this.now();
+            this.history.push({ hz, since: now });
+            // Keep the one that was in use KEEP_MS ago.
+            while (this.history[1].since < now - KEEP_MS) this.history.shift();
+        }
         if (changed || from === 'user') this.dispatchEvent(new CustomEvent('change', { detail: { hz, from } }));
+    }
+
+    /** The frequency used for most of the time between two times (ms), or null if it wasn't known. */
+    during(from, to) {
+        const total = new Map();
+        this.history.forEach(({ hz, since }, i) => {
+            const until = this.history[i + 1]?.since ?? Infinity;
+            const ms = Math.min(until, to) - Math.max(since, from);
+            if (ms > 0) total.set(hz, (total.get(hz) ?? 0) + ms);
+        });
+        let best = null, bestMs = 0;
+        for (const [hz, ms] of total) if (ms > bestMs) { best = hz; bestMs = ms; }
+        return best;
+    }
+
+    /** Whether stations received on this dial frequency can be received now. True if either isn't known. */
+    isTunedTo(hz) {
+        return !hz || !this.hz || Math.abs(hz - this.hz) <= SAME_HZ;
     }
 }

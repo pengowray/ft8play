@@ -17,6 +17,15 @@ export function formatMHz(hz, digits) {
 }
 
 /**
+ * A dial frequency in text: its band, such as "20 m", or the frequency if another one, `now`, is in
+ * the same band.
+ */
+export function placeName(hz, now) {
+    const band = bandName(hz);
+    return band && band !== bandName(now) ? band : formatMHz(hz);
+}
+
+/**
  * <option>s for a list of the FT8 dial frequencies, e.g. "20 m · 14.074 MHz".
  * @param {number|null} hz the current value, added to the list if it isn't an FT8 dial frequency
  * @param {string} noValue text of an option with an empty value, added while hz is null

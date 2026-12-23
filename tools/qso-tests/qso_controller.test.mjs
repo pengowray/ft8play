@@ -315,3 +315,35 @@ test('stopping while transmit is being enabled cancels it', async (t) => {
         assert.equal(qso.enabled, false, 'not ready');
     }
 });
+
+test('a QSO is logged on the frequencies of my last transmission, not on those set since', () => {
+    let now = EVEN_SLOT_MS + 14800, dialHz = 14074000;
+    const clock = new SlotClock({ now: () => now });
+    const transmitter = new Transmitter({ clock });
+    transmitter.output = null;
+    const qso = new QsoController({ clock, transmitter, dialHz: () => dialHz });
+    const logged = [];
+    qso.addEventListener('logged', (e) => logged.push([e.detail.dxCall, e.detail.dialHz, e.detail.txFreqHz]));
+    qso.setStation('K1ABC', 'FN42');
+    qso.setTxFreq(1200);
+    const hear = (text) => qso.onDecodes({ slot: clock.slotIndex(now), decodes: [{ text, bits: transmitter.prepare(text).c77, snr: 0 }] });
+    const send = () => {
+        qso.tick();
+        assert.ok(transmitter.current, 'booked');
+        transmitter.emit('ptton', transmitter.current); // sent by a timer at the start of the slot
+        now = transmitter.current.audioEnd + 200;
+        transmitter.finish(transmitter.current);
+    };
+    qso.answer({ text: 'CQ WA9XYZ EN52', bits: transmitter.prepare('CQ WA9XYZ EN52').c77, snr: 0, slot: clock.slotIndex(now) });
+    qso.setEnabled(true);
+    send();
+    now = EVEN_SLOT_MS + 44800;
+    hear('K1ABC WA9XYZ -05');
+    send();
+    dialHz = 7074000; // the user changes band and TX frequency before the last decodes arrive
+    qso.setTxFreq(2000);
+    now = EVEN_SLOT_MS + 74800;
+    hear('K1ABC WA9XYZ RR73');
+    assert.deepEqual(logged, [['WA9XYZ', 14074000, 1200]]);
+    qso.halt();
+});

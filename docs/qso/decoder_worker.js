@@ -3,7 +3,7 @@
 // Messages from the page:
 //   { type: 'init', sampleRate }
 //   { type: 'feed', slot, samples: Float32Array }   any length; split into blocks here
-//   { type: 'decode', slot, receivedSeconds }       decode what was fed, then clear it. The rest of the slot's
+//   { type: 'decode', slot, receivedFrom, receivedSeconds }  decode what was fed, then clear it. The rest of the slot's
 //                                                   audio may follow: it is only shown in the waterfall
 //   { type: 'reset' }                               drop what was fed without decoding
 // Messages to the page:
@@ -11,7 +11,7 @@
 //   { type: 'row', slot, block, row: Uint8Array }   one waterfall row per block (block 0 is the slot's first),
 //                                                   numBins * freqOsr values,
 //                                                   bins interleaved by frequency (value v = v / 2 - 120 dB)
-//   { type: 'decodes', slot, blocks, receivedSeconds, results: [{ bits, freqHz, dt, snr, score }] }
+//   { type: 'decodes', slot, blocks, receivedFrom, receivedSeconds, results: [{ bits, freqHz, dt, snr, score }] }
 //   { type: 'error', message }
 
 import { loadFt8libModule, FT8Receiver } from '../ft8_rx.js';
@@ -53,7 +53,7 @@ function handle(m) {
                 snr: rx.snr(d),
                 score: d.score,
             })) : [];
-            postMessage({ type: 'decodes', slot: m.slot, blocks: rx.numBlocks, receivedSeconds: m.receivedSeconds, results });
+            postMessage({ type: 'decodes', slot: m.slot, blocks: rx.numBlocks, receivedFrom: m.receivedFrom, receivedSeconds: m.receivedSeconds, results });
             blocksDecoded += rx.numBlocks;
             rx.reset();
             break;

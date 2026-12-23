@@ -7,7 +7,8 @@
 //   'row'     { slot, block, row, time, minFreq, binHz }  one waterfall row (every symbol period);
 //             time is the end of the row's block (ms), or null for recordings
 //   'slot'    { slot, start }                   a new slot started receiving
-//   'decodes' { slot, start, label, receivedSeconds, decodes: [{ text, success, freqHz, dt, snr, bits }] }
+//   'decodes' { slot, start, label, receivedFrom, receivedSeconds, decodes: [{ text, success, freqHz, dt, snr, bits }] }
+//             receivedFrom: time (ms) of the first audio received for the slot, or null for recordings
 //             receivedSeconds: seconds of audio actually received for the slot (less if receiving
 //             started or stopped part-way through)
 //
@@ -34,6 +35,7 @@ export class RxPipeline extends EventTarget {
         this.slot = null;          // slot currently being received
         this.slotFed = 0;          // samples fed for that slot, including silence padding
         this.slotPadded = 0;       // silence added where no audio was received
+        this.receivedFrom = null;  // time of the first audio received for that slot
         this.decodeRequested = false;
         this.lastSlot = null;      // last slot sent in a 'slot' event
         this.lastRow = null;       // { slot, block } of the last 'row' event
@@ -73,7 +75,7 @@ export class RxPipeline extends EventTarget {
             // Times can step back a little (a clock correction, or a source correcting its own
             // times). Just after a slot starts, that must not go back to the previous slot.
             if (slot === this.slot - 1 && this.clock.slotStart(this.slot) - t < MAX_STEP_BACK_MS) slot = this.slot;
-            if (slot !== this.slot) this.beginSlot(slot);
+            if (slot !== this.slot) this.beginSlot(slot, t);
 
             // Pad with silence if this audio starts later in the slot than what was fed so far.
             const offset = Math.round((t - this.clock.slotStart(slot)) / msPerSample);
@@ -113,6 +115,7 @@ export class RxPipeline extends EventTarget {
         this.slot = slot;
         this.slotFed = 0;
         this.slotPadded = 0;
+        this.receivedFrom = null;
         this.decodeRequested = false;
         this.emit('slot', { slot, start: null, label });
         this.feed(samples.subarray(0, Math.min(samples.length, this.mode.slotSeconds * this.sampleRate)));
@@ -121,11 +124,12 @@ export class RxPipeline extends EventTarget {
         this.slot = null;
     }
 
-    beginSlot(slot) {
+    beginSlot(slot, receivedFrom) {
         if (this.slot != null && !this.decodeRequested && this.slotFed > 0) this.requestDecode();
         this.slot = slot;
         this.slotFed = 0;
         this.slotPadded = 0;
+        this.receivedFrom = receivedFrom;
         this.decodeRequested = false;
         if (slot === this.lastSlot) return; // receiving again after a stop in this slot
         this.lastSlot = slot;
@@ -142,7 +146,7 @@ export class RxPipeline extends EventTarget {
     requestDecode() {
         this.decodeRequested = true;
         const receivedSeconds = (this.slotFed - this.slotPadded) / this.sampleRate;
-        this.worker.postMessage({ type: 'decode', slot: this.slot, receivedSeconds });
+        this.worker.postMessage({ type: 'decode', slot: this.slot, receivedFrom: this.receivedFrom, receivedSeconds });
     }
 
     onWorkerMessage(m) {
@@ -179,7 +183,7 @@ export class RxPipeline extends EventTarget {
                 }).filter(d => d.success).sort((a, b) => a.freqHz - b.freqHz);
                 const label = this.pendingLabels.get(m.slot) ?? null;
                 this.pendingLabels.delete(m.slot);
-                this.emit('decodes', { slot: m.slot, start: isFile ? null : this.clock.slotStart(m.slot), label, receivedSeconds: m.receivedSeconds, decodes });
+                this.emit('decodes', { slot: m.slot, start: isFile ? null : this.clock.slotStart(m.slot), label, receivedFrom: m.receivedFrom, receivedSeconds: m.receivedSeconds, decodes });
                 break;
             }
             case 'error':

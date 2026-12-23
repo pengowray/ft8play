@@ -39,3 +39,31 @@ test('change events say who changed the dial; repeated radio readings are ignore
 test('the sound card dial saved by the previous version is used once', () => {
     assert.equal(new Dial({ storage: memoryStorage({ 'qso.soundcardDial': '21074000' }) }).hz, 21074000);
 });
+
+test('during: the frequency used for most of a slot, also after the dial has changed', () => {
+    let now = 1000000;
+    const dial = new Dial({ storage: memoryStorage({ 'qso.dial': '14074000' }), now: () => now });
+    assert.equal(dial.during(now - 13000, now), 14074000);
+    now += 10000;
+    dial.set(7074000);
+    now += 3000;
+    assert.equal(dial.during(now - 13000, now), 14074000, '10 s on 20 m, 3 s on 40 m');
+    assert.equal(dial.during(now - 3000, now), 7074000);
+    now += 10 * 60000;
+    dial.set(21074000);
+    assert.equal(dial.during(now - 13000, now), 7074000, 'a frequency set long ago is still known');
+    assert.equal(dial.during(now, now - 1000), null);
+    const unset = new Dial({ storage: memoryStorage(), now: () => now });
+    now += 12000;
+    unset.set(14074000);
+    now += 1000;
+    assert.equal(unset.during(now - 13000, now), null, 'not known for most of the time');
+});
+
+test('isTunedTo: small changes and unknown frequencies count as the same', () => {
+    const dial = new Dial({ storage: memoryStorage({ 'qso.dial': '14074000' }) });
+    assert.equal(dial.isTunedTo(14074500), true);
+    assert.equal(dial.isTunedTo(7074000), false);
+    assert.equal(dial.isTunedTo(null), true);
+    assert.equal(new Dial({ storage: memoryStorage() }).isTunedTo(7074000), true);
+});

@@ -1,8 +1,10 @@
 // Band activity: decoded messages, newest slot first, sorted by frequency within a slot.
 // Messages addressed to my call are marked strongly; CQ calls lightly. Messages from simulated
 // stations (decode.simulated) are tagged, so that an answer from one isn't taken for a real QSO.
+// Messages received on another dial frequency are greyed, under a heading such as "Earlier, on 20 m".
 
 import { senderOf } from '../ft8_parts.js';
+import { bandName } from './bands.js';
 
 const MAX_SLOTS = 40;
 const SIMULATED = { className: 'ba-tag ba-simulated', textContent: 'Simulated' };
@@ -19,16 +21,21 @@ export class BandActivity {
      * @param {{onHover?: (decode: object|null) => void, onSelect?: (decode: object) => void,
      *          onPick?: (decode: object) => void, onAnswer?: () => void,
      *          isOwn?: (decode: object, slot: number) => boolean, sentIn?: (slot: number) => boolean,
+     *          isTunedTo?: (dialHz: number) => boolean, placeName?: (dialHz: number) => string,
      *          worked?: (call: string) => ({bands: string[], anyBandUnknown: boolean, last: number}|null)}} options
-     *   isOwn: whether a decode is my own transmission; sentIn: whether I transmitted in a slot; worked: earlier QSOs with a station (see LogBook)
+     *   isOwn: whether a decode is my own transmission; sentIn: whether I transmitted in a slot;
+     *   isTunedTo: whether that dial frequency is still in use (see Dial); placeName: its band or frequency, in text;
+     *   worked: earlier QSOs with a station (see LogBook)
      */
-    constructor(root, { onHover = () => {}, onSelect = () => {}, onPick = () => {}, onAnswer = () => {}, isOwn = () => false, sentIn = () => false, worked = () => null } = {}) {
+    constructor(root, { onHover = () => {}, onSelect = () => {}, onPick = () => {}, onAnswer = () => {}, isOwn = () => false, sentIn = () => false, isTunedTo = () => true, placeName = String, worked = () => null } = {}) {
         this.root = root;
         this.table = root.querySelector('table');
         this.empty = root.querySelector('.ba-empty');
         this.help = root.querySelector('.help'); // how to answer: until a message is selected
         this.isOwn = isOwn;
         this.sentIn = sentIn;
+        this.isTunedTo = isTunedTo;
+        this.placeName = placeName;
         this.worked = worked;
         this.onHover = onHover;
         this.onSelect = onSelect; // click: select a decode
@@ -47,7 +54,8 @@ export class BandActivity {
         });
         this.myCall = '';
         this.filter = 'all';
-        this.slots = []; // newest first: { key, time, decodes, receivedSeconds, band, tbody }
+        this.slots = []; // newest first: { key, time, decodes, receivedSeconds, dialHz, tbody, heading }
+        this.decodeOf = new WeakMap(); // message row -> its decode
     }
 
     setMyCall(call) {
@@ -64,18 +72,26 @@ export class BandActivity {
 
     /** Draws every slot again, e.g. when the log has changed. Keeps the keyboard focus. */
     render() {
+        this.keepFocus(() => { for (const s of this.slots) this.renderSlot(s); });
+    }
+
+    /** Runs fn, which draws rows again. The message or Answer button that had the focus has it again. */
+    keepFocus(fn) {
         const focused = document.activeElement;
-        const row = [...this.table.rows].indexOf(focused);
         const inTable = this.table.contains(focused);
-        for (const s of this.slots) this.renderSlot(s);
-        if (inTable) (row < 0 ? focused : this.table.rows[row])?.focus({ preventScroll: true });
+        fn();
+        if (!inTable) return;
+        const decode = this.decodeOf.get(focused);
+        const row = decode ? [...this.table.rows].find((tr) => this.decodeOf.get(tr) === decode) : focused;
+        row?.focus({ preventScroll: true });
     }
 
     /**
      * @param {{slot: any, start: number|null, label: string|null, decodes: Array}} result
-     * @param {string|null} band the band received, such as '40 m', or null if not known
+     * @param {number|null} dialHz the dial frequency it was received on, or null if not known. Each
+     *   decode has its own dialHz, because receiving can start again on another band during a slot
      */
-    addSlot({ slot, start, label, receivedSeconds, decodes }, band = null) {
+    addSlot({ slot, start, label, receivedSeconds, decodes }, dialHz = null) {
         // A slot is decoded in parts if receiving stopped and started again during it: show it once.
         const same = this.slots.find((s) => s.key === slot);
         if (same) {
@@ -87,16 +103,18 @@ export class BandActivity {
         const live = start != null; // not from a file
         if (decodes.length && !this.hasSelected) this.help.hidden = false;
         if (same) {
-            Object.assign(same, { decodes, receivedSeconds });
-            this.renderSlot(same);
+            Object.assign(same, { decodes, receivedSeconds, dialHz: dialHz ?? same.dialHz });
+            this.keepFocus(() => this.renderSlot(same));
+            this.updateHeadings();
             return;
         }
         // A message that the filter hides was listed while it was selected. Remove it now, because the
         // list moves anyway, and not on the click that selected another one.
         if (this.filter !== 'all') this.render();
-        const s = { key: slot, time, live, decodes, receivedSeconds, band, tbody: document.createElement('tbody') };
+        const s = { key: slot, time, live, decodes, receivedSeconds, dialHz, tbody: document.createElement('tbody') };
         this.slots.unshift(s);
         this.renderSlot(s);
+        this.updateHeadings();
         // Where the list scrolls in its own box (see qso.css), keep the messages in place if the
         // user has scrolled down or just selected one, so that Answer doesn't move as it is pressed.
         const { scroller } = this;
@@ -142,6 +160,34 @@ export class BandActivity {
         return `${s.time} · ${count}${partly ? ` · only ${s.receivedSeconds.toFixed(0)} s of this slot received` : ''}`;
     }
 
+    /**
+     * The heading above messages received on another dial frequency than the current one, or than the
+     * messages above them, such as "Earlier, on 20 m"; or ''.
+     */
+    earlierHeading(s) {
+        if (!s.dialHz) return '';
+        // Test signals and files have no dial frequency.
+        const above = this.slots.slice(0, this.slots.indexOf(s)).findLast((o) => o.dialHz);
+        const change = above ? this.placeName(above.dialHz) !== this.placeName(s.dialHz) : !this.isTunedTo(s.dialHz);
+        return change ? `Earlier, on ${this.placeName(s.dialHz)}` : '';
+    }
+
+    /** Headings depend on the slots above. The other rows stay as they are, because one may have the focus. */
+    updateHeadings() {
+        for (const s of this.slots) this.updateHeading(s);
+    }
+
+    updateHeading(s) {
+        const text = this.earlierHeading(s);
+        if (text === s.heading) return;
+        s.heading = text;
+        s.tbody.querySelector('.ba-earlier')?.remove();
+        if (!text) return;
+        const tr = Object.assign(document.createElement('tr'), { className: 'ba-earlier' });
+        tr.append(Object.assign(document.createElement('th'), { colSpan: 4, textContent: text }));
+        s.tbody.prepend(tr);
+    }
+
     renderSlot(s) {
         const kindOf = (d) => (this.isOwn(d, s.key) ? 'own' : this.classify(d.text));
         // The selected message stays, because Answer in the Transmit panel is for it.
@@ -159,11 +205,14 @@ export class BandActivity {
 
         for (const d of shown) {
             const tr = document.createElement('tr');
+            const elsewhere = !this.isTunedTo(d.dialHz); // greyed: it can't be answered here
             const kind = kindOf(d);
             // Only for messages that the user may answer. Green is for a CQ that would be a new QSO.
-            const worked = kind === 'cq' || kind === 'to-me' ? this.workedTag(d, s.band) : null;
+            const band = d.simulated ? null : bandName(d.dialHz);
+            const worked = !elsewhere && (kind === 'cq' || kind === 'to-me') ? this.workedTag(d, band) : null;
             const label = { 'to-me': 'To you', cq: worked ? null : 'Calling CQ', own: 'Sent by you' }[kind];
-            if (kind && !(kind === 'cq' && worked && !worked.newOnBand)) tr.className = `ba-${kind}`;
+            if (elsewhere) tr.className = 'ba-elsewhere';
+            else if (kind && !(kind === 'cq' && worked && !worked.newOnBand)) tr.className = `ba-${kind}`;
             const cells = [
                 d.snr == null ? '' : String(Math.round(d.snr)),
                 d.dt.toFixed(1).replace(/^-0\.0$/, '0.0'),
@@ -185,6 +234,7 @@ export class BandActivity {
                 tr.appendChild(td);
             });
             d.slot = s.key;
+            this.decodeOf.set(tr, d);
             tr.tabIndex = 0;
             tr.addEventListener('mouseenter', () => this.onHover(d));
             tr.addEventListener('mouseleave', () => this.onHover(null));
@@ -198,6 +248,8 @@ export class BandActivity {
             }
         }
         s.tbody.replaceChildren(...rows);
+        s.heading = '';
+        this.updateHeading(s);
     }
 
     select(tr, d) {

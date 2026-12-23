@@ -37,6 +37,12 @@ export function formatReport(snr) {
 
 const stripHash = (call) => (call || '').replace(/[<>]/g, '');
 
+/** Whether a decoded message can be answered: it must contain the sender's full callsign. */
+export function canAnswer(decode) {
+    const p = parseMessageParts(decode.bits, decode.text);
+    return !!p?.from?.text && !p.from.hashed;
+}
+
 export class Sequencer {
     /**
      * @param {{myCall: string, myGrid?: string, maxRepeats?: number}} options
@@ -102,8 +108,8 @@ export class Sequencer {
      * @returns {boolean} false if the message can't be answered (e.g. not a standard message)
      */
     answer(decode, { slotEven }) {
+        if (!canAnswer(decode)) return false;
         const p = parseMessageParts(decode.bits, decode.text);
-        if (!p || !p.from?.text || p.from.hashed) return false;
         this.reset();
         this.dxCall = stripHash(p.from.text);
         this.startTime = this.now();

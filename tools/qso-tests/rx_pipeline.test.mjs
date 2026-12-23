@@ -25,6 +25,7 @@ test('receiving again in the same slot: one slot event, each part decoded with i
     assert.deepEqual(events.filter(([type]) => type === 'slot'), [['slot', 100, undefined], ['slot', 101, undefined]]);
     const decodes = sent.filter((m) => m.type === 'decode');
     assert.deepEqual(decodes.map((m) => [m.slot, Math.round(m.receivedSeconds * 10) / 10]), [[100, 2], [100, 9.5]]);
+    assert.deepEqual(decodes.map((m) => m.receivedFrom - start), [1000, 5000]);
     // The decoder is cleared before the slot is fed again from its start.
     assert.deepEqual(sent.map((m) => m.type).slice(0, 5), ['feed', 'feed', 'decode', 'reset', 'feed']);
 });

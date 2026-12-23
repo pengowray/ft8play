@@ -38,11 +38,12 @@ export class RadioPanel {
         // The user's Dial frequency tunes the radio; the radio's own frequency becomes the dial.
         dial.addEventListener('change', async (e) => {
             const { hz, from } = e.detail;
-            if (from !== 'user' || !radio.radio || !hz || hz === radio.frequency) return;
+            if (from !== 'user' || !radio.radio || !hz || hz === radio.targetHz) return;
             try { await radio.setFrequency(hz); } catch (err) { onError(`Radio: ${err.message}`); }
         });
         radio.addEventListener('change', () => {
-            if (radio.radio && radio.frequency) dial.fromRadio(radio.frequency);
+            // Not while the radio is still to be tuned to the user's choice.
+            if (radio.radio && radio.frequency && radio.frequency === radio.targetHz) dial.fromRadio(radio.frequency);
             this.render();
         });
         setInterval(() => radio.refresh(), POLL_MS);

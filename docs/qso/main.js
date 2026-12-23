@@ -14,18 +14,18 @@ import { QsoController } from './qso_controller.js';
 import { RadioControl } from './radio/radio_control.js';
 import { HackRfOutput } from './radio/hackrf_output.js';
 import { senderOf } from '../ft8_parts.js';
-import { $, store } from './ui/dom.js';
+import { $, placeName, store } from './ui/dom.js';
 import { ReceivePanel } from './ui/receive_panel.js';
 import { RadioPanel, connectPtt } from './ui/radio_panel.js';
 import { TransmitPanel } from './ui/transmit_panel.js';
 import { LogPanel } from './ui/log_panel.js';
 import { StationPanel } from './ui/station_panel.js';
 import { LogBook } from './logbook.js';
-import { bandName } from './bands.js';
 import { Dial } from './dial.js';
 import { ClockDisplay } from './ui/clock_display.js';
 import { TxFreqPicker } from './ui/tx_freq_picker.js';
 
+const SIGNAL_MS = 13200; // FT8 signals end this long after the start of their slot
 const params = new URLSearchParams(location.search);
 
 const clock = new SlotClock();
@@ -34,7 +34,7 @@ const waterfall = new Waterfall(document.querySelector('.waterfall'));
 const transmitter = new Transmitter({ clock });
 // A recording says nothing about who is on my frequency now.
 const receivingNow = () => receive.kind != null && receive.kind !== 'file';
-const qso = new QsoController({ clock, transmitter, receiving: receivingNow, occupiedIn: (slot) => txFreqPicker.occupiedIn(slot) });
+const qso = new QsoController({ clock, transmitter, receiving: receivingNow, occupiedIn: (slot) => txFreqPicker.occupiedIn(slot), dialHz: () => dial.hz });
 const fakeRadio = params.has('fake-radio');
 const radio = new RadioControl({ fake: fakeRadio, clock, store: fakeRadio ? null : store });
 const dial = new Dial();
@@ -48,7 +48,7 @@ const receive = new ReceivePanel({
 const onError = (message) => receive.showError(message);
 const testMode = () => receive.testMode;
 const transmit = new TransmitPanel({
-    clock, transmitter, qso, radio, testMode, waterfall, onError,
+    clock, transmitter, qso, radio, dial, testMode, waterfall, onError,
     onAnswerChange: (answer) => bandActivity.setAnswer(answer),
     onDeselect: () => bandActivity.deselect(),
     onSetClear: () => txFreqPicker.find(),
@@ -59,11 +59,14 @@ const bandActivity = new BandActivity(document.querySelector('.band-activity'), 
     onSelect: (d) => transmit.select(d),
     isOwn: (d, slot) => qso.isOwn(d, slot),
     sentIn: (slot) => qso.sentIn(slot),
+    isTunedTo: (hz) => dial.isTunedTo(hz),
+    placeName: (hz) => placeName(hz, dial.isTunedTo(hz) ? null : dial.hz),
     worked: (call) => logbook.worked(call, { test: testMode() }),
     onPick: (d) => {
         transmit.select(d);
         // During a QSO this only selects the message: its Answer button says that the QSO will be abandoned.
-        if (!qso.qsoWith) transmit.answerSelected();
+        // The same for a message from another band, where Answer would change the dial frequency.
+        if (!qso.qsoWith && dial.isTunedTo(d.dialHz)) transmit.answerSelected();
     },
     onAnswer: () => {
         transmit.answerSelected();
@@ -107,8 +110,14 @@ pipeline.addEventListener('decodes', (e) => {
     const result = e.detail;
     // The last slot is decoded after its input has stopped, so this can't use receive.testMode.
     const simulated = result.start != null && receive.simulated; // a file has no start time
-    for (const d of result.decodes) d.simulated = simulated;
-    bandActivity.addSlot(result, receive.realSignals && receive.kind !== 'file' ? bandName(dial.hz) : null);
+    // The dial may have changed since the messages were sent, or during the slot.
+    const { start, receivedFrom, receivedSeconds } = result;
+    const dialHz = start != null && receive.usesDial ? dial.during(
+        clock.toDeviceTime(receivedFrom),
+        clock.toDeviceTime(Math.min(start + SIGNAL_MS, receivedFrom + receivedSeconds * 1000)),
+    ) : null;
+    for (const d of result.decodes) Object.assign(d, { simulated, dialHz });
+    bandActivity.addSlot(result, dialHz);
     waterfall.addDecodes(result.slot, result.decodes.map((d) => ({ ...d, from: senderOf(d), kind: qso.isOwn(d, result.slot) ? 'own' : bandActivity.classify(d.text) })));
     txFreqPicker.render();
     qso.onDecodes(result);
@@ -143,7 +152,14 @@ receive.addEventListener('change', () => {
     if (receive.kind !== heardKind) { heardKind = receive.kind; waterfall.history.forgetSlots(); transmit.fillOutputList(); } // names are listed once the microphone is allowed
     txFreqPicker.render();
 });
-dial.addEventListener('change', () => { transmit.checkOutput(); transmit.render(); waterfall.history.forgetSlots(); txFreqPicker.render(); });
+// A QSO or CQ doesn't carry on by itself on another band. Messages decoded after the change still
+// count for it, so a QSO that they complete is logged.
+let lastDialHz = dial.hz;
+dial.addEventListener('change', () => {
+    if (!dial.isTunedTo(lastDialHz)) qso.halt();
+    lastDialHz = dial.hz ?? lastDialHz;
+});
+dial.addEventListener('change', () => { transmit.checkOutput(); transmit.render(); bandActivity.render(); waterfall.history.forgetSlots(); txFreqPicker.render(); });
 // Only Test signals has a station that answers; a simulated RTL-SDR doesn't.
 transmitter.addLoopback((tx) => { if (receive.testMode) receive.source?.hear?.(tx); });
 
@@ -155,8 +171,8 @@ qso.addEventListener('logged', (e) => {
         startTime: c.startTime, endTime: c.endTime,
         dxCall: c.dxCall, dxGrid: c.dxGrid, sentReport: c.sentReport, rcvdReport: c.rcvdReport,
         myCall: qso.myCall, myGrid: qso.myGrid,
-        dialHz: test ? null : dial.hz,
-        txFreqHz: qso.txFreqHz, mode: clock.mode.id, test,
+        dialHz: test ? null : c.dialHz,
+        txFreqHz: c.txFreqHz, mode: clock.mode.id, test,
     });
 });
 
