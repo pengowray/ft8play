@@ -72,7 +72,7 @@ export class TxFreqPicker {
      */
     slots() {
         const own = new Set(this.qso.sent.map((t) => t.slot));
-        const heard = this.waterfall.recentSlots(LOOK_BACK_SLOTS).filter((s) => !own.has(s.key));
+        const heard = this.waterfall.history.recentSlots(LOOK_BACK_SLOTS).filter((s) => !own.has(s.key));
         const { clock } = this.qso;
         const inMySlots = heard.filter((s) => typeof s.key === 'number' && clock.isEvenSlot(s.key) === this.transmit.txEven);
         return { heard, inMySlots: inMySlots.slice(0, MY_SLOTS_TO_CHECK) };

@@ -4,15 +4,12 @@
 // Keeps a history of rows, so the view can zoom in frequency (and time) and pan back
 // through earlier slots. Decoded messages are labelled on their signals.
 //
-// Mouse: wheel zooms frequency around the pointer (Alt+wheel zooms time), Shift+wheel or a
-// sideways scroll pans frequency, dragging pans frequency and time, double-click resets. A click
-// picks a frequency (onPickFreq).
-// Touch: drag to pan, pinch to zoom, tap to pick a frequency. Keyboard (when focused): arrows pan, + and - zoom,
-// 0 resets, Home goes back to live.
+// The rows are kept in slot_history.js. waterfall_input.js handles the mouse, touch and keyboard.
 
+import { HISTORY_ROWS, SlotHistory } from './slot_history.js';
 import { SIGNAL_HZ, snapTxFreq } from './tx_freq.js';
+import { bindWaterfallInput } from './waterfall_input.js';
 
-const HISTORY_ROWS = 20 * 93;  // about 20 FT8 slots (5 minutes)
 const MIN_SPAN_HZ = 50;        // narrowest frequency view
 const MIN_ROWS = 24;           // most zoomed-in time view, in rows
 const SLOT_ROWS = 93;          // rows in a slot (15 s / 0.16 s = 93.75)
@@ -39,12 +36,10 @@ const PALETTE = (() => {
     return lut;
 })();
 
-const FLOOR_DB = -3;  // this far below the row's median maps to the darkest colour
-const RANGE_DB = 33;  // the brightest colour is this far above that
+const RANGE_DB = 33;  // the darkest colour is a row's floor, and the brightest is this far above it
 
 const LABEL_HEIGHT = 14; // px
-const FULL_SLOT_ROWS = 75; // a slot with fewer rows was not received in full (the signals last 79 rows)
-const DRAG_PX = 5;       // a press that moves less than this is a click
+
 
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
 const pad2 = (n) => String(n).padStart(2, '0');
@@ -104,14 +99,10 @@ export class Waterfall {
         // Colour image of the history, newest row at y = 0 (shifted down as rows arrive).
         this.image = document.createElement('canvas');
         this.imageCtx = this.image.getContext('2d');
-        this.rows = [];        // raw rows, newest first: { data: Uint8Array, floor: number, time: number|null, key: the slot }
-        this.rowsAdded = 0;    // total rows ever added; the newest row's index is rowsAdded - 1
-        this.marks = [];       // slot starts: { row, label, key }
-        this.labels = new Map(); // slot key -> decodes [{ freqHz, dt, text, kind }]
+        this.history = new SlotHistory();
         this.highlightHz = null;
         this.onPickFreq = () => {}; // called with the transmit frequency (Hz) for a click
         this.onDoubleClick = () => {}; // its first click has called onPickFreq
-        this.forgetBefore = 0; // recentSlots() ignores older rows
         this.txHz = null;      // my transmit frequency, marked at the top
         this.txOccupied = false; // other stations were received on it
         this.hover = null;     // { x, y } in CSS pixels
@@ -125,7 +116,7 @@ export class Waterfall {
 
         this.pointers = new Map();
         this.renderQueued = false;
-        this.bindEvents();
+        bindWaterfallInput(this);
         new ResizeObserver(() => this.queueRender()).observe(this.canvas);
     }
 
@@ -142,49 +133,40 @@ export class Waterfall {
 
     get minFreq() { return this.geometry.minFreq; }
     get maxFreq() { return this.geometry.minFreq + this.geometry.numBins * this.geometry.binHz; }
-    get newestRow() { return this.rowsAdded - 1; }
-    get oldestRow() { return Math.max(0, this.rowsAdded - this.rows.length); }
+    get rows() { return this.history.rows; }
+    get marks() { return this.history.marks; }
+    get labels() { return this.history.labels; }
+    get newestRow() { return this.history.newestRow; }
+    get oldestRow() { return this.history.oldestRow; }
 
     // ---- Data ----
 
     /** Marks the start of a slot; the line and label are drawn above the slot's first row. */
-    markSlot(label, key) {
-        this.pendingMark = { label, key };
-        this.slotKey = key;
-    }
+    markSlot(label, key) { this.history.markSlot(label, key); }
 
     /**
-     * @param {Uint8Array} row waterfall values, v means (v / 2 - 120) dB
+     * @param {Uint8Array} data waterfall values, v means (v / 2 - 120) dB
      * @param {number|null} time time of the row (ms), shown when hovering; null for recordings
      */
-    addRow(row, time = null) {
+    addRow(data, time = null) {
         if (!this.geometry) return;
-        const sorted = Uint8Array.from(row).sort();
-        const floor = sorted[sorted.length >> 1] / 2 - 120 + FLOOR_DB;
+        const { floor } = this.history.addRow(data, time);
 
         // Shift the history image down one row and colour the new row at the top.
         const ic = this.imageCtx, img = this.image;
         ic.drawImage(img, 0, 0, img.width, img.height - 1, 0, 1, img.width, img.height - 1);
-        const data = this.rowImage.data;
-        for (let b = 0; b < row.length; b++) {
-            const db = row[b] / 2 - 120;
+        const pixels = this.rowImage.data;
+        for (let b = 0; b < data.length; b++) {
+            const db = data[b] / 2 - 120;
             const i = clamp(Math.round((db - floor) / RANGE_DB * 255), 0, 255);
-            data[b * 4] = PALETTE[i * 3];
-            data[b * 4 + 1] = PALETTE[i * 3 + 1];
-            data[b * 4 + 2] = PALETTE[i * 3 + 2];
-            data[b * 4 + 3] = 255;
+            pixels[b * 4] = PALETTE[i * 3];
+            pixels[b * 4 + 1] = PALETTE[i * 3 + 1];
+            pixels[b * 4 + 2] = PALETTE[i * 3 + 2];
+            pixels[b * 4 + 3] = 255;
         }
         ic.putImageData(this.rowImage, 0, 0);
 
-        this.rows.unshift({ data: row, floor, time, key: this.slotKey });
-        if (this.rows.length > HISTORY_ROWS) this.rows.pop();
-        this.rowsAdded++;
         if (this.empty) this.empty.hidden = true;
-        if (this.pendingMark) {
-            this.marks.push({ row: this.newestRow, ...this.pendingMark });
-            this.pendingMark = null;
-        }
-        this.marks = this.marks.filter(m => m.row >= this.oldestRow);
         if (this.live) this.rowTop = this.newestRow;
         this.queueRender();
     }
@@ -194,36 +176,9 @@ export class Waterfall {
      * get space first), 'cq' or another.
      */
     addDecodes(key, decodes) {
-        // A slot is decoded in parts if receiving stopped and started again during it.
-        const labels = this.labels.get(key) ?? [];
-        const more = decodes.filter(d => !labels.some(l => l.text === d.text));
-        this.labels.set(key, [...labels, ...more.map(d => ({ freqHz: d.freqHz, dt: d.dt, text: d.text, kind: d.kind }))]);
-        const keep = new Set(this.marks.map(m => m.key));
-        for (const k of this.labels.keys()) if (!keep.has(k)) this.labels.delete(k);
+        this.history.addDecodes(key, decodes);
         this.queueRender();
     }
-
-    /**
-     * The slots that were received in full, for findClearTxFreq(), newest first.
-     * @param {number} count how many of the latest slots to look at
-     * @returns {Array<{key: number|string, rows: Uint8Array[], freqs: number[]}>}
-     */
-    recentSlots(count) {
-        const byKey = new Map();
-        for (const r of this.rows.slice(0, this.rowsAdded - this.forgetBefore)) {
-            if (!byKey.has(r.key)) {
-                if (byKey.size === count) break;
-                byKey.set(r.key, []);
-            }
-            // A slot that was received in part is filled up with rows without audio, all at one level.
-            if (!r.data.every((v) => v === r.data[0])) byKey.get(r.key).push(r.data);
-        }
-        return [...byKey].filter(([, rows]) => rows.length >= FULL_SLOT_ROWS)
-            .map(([key, rows]) => ({ key, rows, freqs: (this.labels.get(key) ?? []).map((d) => d.freqHz) }));
-    }
-
-    /** Leaves what was received so far out of recentSlots(), for example after a change of band. */
-    forgetSlots() { this.forgetBefore = this.rowsAdded; }
 
     /** Marks my transmit frequency (null to hide). */
     setTxFreq(hz) {
@@ -287,7 +242,7 @@ export class Waterfall {
 
     /** Positive delta moves towards newer rows. */
     panRows(deltaRows) {
-        if (this.rowsAdded === 0) return;
+        if (this.newestRow < 0) return;
         const lowest = this.oldestRow + Math.min(this.rowsVisible, this.rows.length) - 1;
         this.rowTop = Math.round(clamp(this.rowTop + deltaRows, lowest, this.newestRow));
         this.live = this.rowTop >= this.newestRow;
@@ -305,87 +260,6 @@ export class Waterfall {
     hzToX(hz) { return (hz - this.fLo) / this.hzPerPx; }
     rowToY(row) { return (this.rowTop - row) / this.rowsPerPx; }
     yToRow(y) { return Math.round(this.rowTop - y * this.rowsPerPx); }
-
-    // ---- Interaction ----
-
-    bindEvents() {
-        const c = this.canvas;
-        c.tabIndex = 0;
-        c.addEventListener('wheel', (e) => {
-            if (!this.geometry) return;
-            e.preventDefault();
-            if (e.altKey) {
-                this.zoomRows(Math.exp(-e.deltaY * 0.0015));
-            } else if (e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
-                this.panFreq((e.shiftKey ? e.deltaY : e.deltaX) * this.hzPerPx);
-            } else {
-                this.zoomFreq(Math.exp(-e.deltaY * 0.0015), this.xToHz(e.offsetX));
-            }
-        }, { passive: false });
-
-        c.addEventListener('pointerdown', (e) => {
-            try { c.setPointerCapture(e.pointerId); } catch { /* pointer already gone */ }
-            this.pointers.set(e.pointerId, { x: e.offsetX, y: e.offsetY });
-            // One finger or button that stays in place is a click; anything else moves the view.
-            this.press = this.pointers.size === 1 && e.button === 0 ? { x: e.offsetX, y: e.offsetY } : null;
-        });
-        c.addEventListener('pointermove', (e) => {
-            const prev = this.pointers.get(e.pointerId);
-            if (e.pointerType === 'mouse' || this.pointers.size <= 1) this.hover = { x: e.offsetX, y: e.offsetY };
-            if (this.press && Math.hypot(e.offsetX - this.press.x, e.offsetY - this.press.y) >= DRAG_PX) this.press = null;
-            if (prev && this.geometry && !this.press) {
-                if (this.pointers.size === 1) {
-                    this.panFreq(-(e.offsetX - prev.x) * this.hzPerPx);
-                    this.panRows((e.offsetY - prev.y) * this.rowsPerPx);
-                } else if (this.pointers.size === 2) {
-                    // Pinch: zoom frequency by the change in horizontal distance between the fingers.
-                    const other = [...this.pointers.entries()].find(([id]) => id !== e.pointerId)[1];
-                    const before = Math.abs(prev.x - other.x), after = Math.abs(e.offsetX - other.x);
-                    if (before > 10 && after > 10) this.zoomFreq(after / before, this.xToHz((e.offsetX + other.x) / 2));
-                }
-                this.pointers.set(e.pointerId, { x: e.offsetX, y: e.offsetY });
-            }
-            this.queueRender();
-        });
-        const end = (e) => { this.pointers.delete(e.pointerId); };
-        c.addEventListener('pointerup', end);
-        c.addEventListener('pointercancel', end);
-        c.addEventListener('pointerleave', () => { this.hover = null; this.queueRender(); });
-        c.addEventListener('click', (e) => {
-            if (!this.press || !this.geometry || e.detail > 1) return;
-            this.onPickFreq(snapTxFreq(this.xToHz(this.press.x)));
-        });
-        c.addEventListener('dblclick', () => {
-            this.onDoubleClick();
-            this.resetView();
-        });
-        c.addEventListener('keydown', (e) => {
-            if (!this.geometry) return;
-            const step = (this.fHi - this.fLo) * 0.1;
-            const action = {
-                ArrowLeft: () => this.panFreq(-step),
-                ArrowRight: () => this.panFreq(step),
-                ArrowUp: () => this.panRows(this.rowsVisible * 0.25),
-                ArrowDown: () => this.panRows(-this.rowsVisible * 0.25),
-                '+': () => this.zoomFreq(1.5),
-                '=': () => this.zoomFreq(1.5),
-                '-': () => this.zoomFreq(1 / 1.5),
-                '0': () => this.resetView(),
-                Home: () => this.goLive(),
-            }[e.key];
-            if (action) { e.preventDefault(); action(); }
-        });
-
-        this.root.querySelectorAll('[data-wf]').forEach((btn) => btn.addEventListener('click', () => {
-            if (!this.geometry) return;
-            ({
-                'zoom-in': () => this.zoomFreq(2),
-                'zoom-out': () => this.zoomFreq(0.5),
-                'reset': () => this.resetView(),
-                'live': () => this.goLive(),
-            })[btn.dataset.wf]?.();
-        }));
-    }
 
     // ---- Drawing ----
 
@@ -567,7 +441,7 @@ export class Waterfall {
             }
             const bin = Math.floor((hz - this.minFreq) / this.geometry.binHz);
             if (bin >= 0 && bin < r.data.length) {
-                const above = r.data[bin] / 2 - 120 - (r.floor - FLOOR_DB);
+                const above = SlotHistory.aboveNoise(r, bin);
                 text += ` · ${Math.abs(above).toFixed(0)} dB ${above >= 0 ? 'above' : 'below'} the noise floor`;
             }
         }

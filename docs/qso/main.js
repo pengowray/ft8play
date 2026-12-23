@@ -113,10 +113,10 @@ transmit.render();
 // Signals from an earlier start, input or band say nothing about which frequencies are clear now.
 let heardKind = null;
 receive.addEventListener('change', () => {
-    if (receive.kind !== heardKind) { heardKind = receive.kind; waterfall.forgetSlots(); }
+    if (receive.kind !== heardKind) { heardKind = receive.kind; waterfall.history.forgetSlots(); }
     txFreqPicker.render();
 });
-dial.addEventListener('change', () => { waterfall.forgetSlots(); txFreqPicker.render(); });
+dial.addEventListener('change', () => { waterfall.history.forgetSlots(); txFreqPicker.render(); });
 radio.addEventListener('change', chooseTxOutput);
 // Only Test signals has a station that answers; a simulated RTL-SDR doesn't.
 transmitter.addLoopback((tx) => { if (receive.testMode) receive.source?.hear?.(tx); });
