@@ -14,6 +14,7 @@ export class KenwoodRadio {
         this.frequency = null;
         this.mode = null;
         this.transmitting = false;
+        this.otherVfo = false; // on VFO B or in split, so it transmits on another frequency than VFO A
     }
 
     /**
@@ -44,11 +45,12 @@ export class KenwoodRadio {
     async readStatus() {
         const r = await this.link.request('IF;');
         // IF + 11-digit frequency + 5 spaces + RIT (5) + RIT on + XIT on + bank + channel (2)
-        //    + TX status + mode + ...
+        //    + TX status + mode + VFO (0 = A) + scan + split + ...
         const body = r.slice(2, -1);
         this.frequency = Number(body.slice(0, 11));
         this.transmitting = body[26] === '1';
         this.mode = Number(body[27]);
+        this.otherVfo = body[28] === '1' || body[30] === '1';
         return { frequency: this.frequency, mode: this.mode, transmitting: this.transmitting };
     }
 

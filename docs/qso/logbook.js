@@ -177,13 +177,16 @@ export class LogBook extends EventTarget {
         return { ids: error ? [] : ids, duplicates, error };
     }
 
-    /** Deletes every saved QSO (and the test-mode ones). */
-    clear() {
-        this.saved = [];
-        this.pending = [];
+    /**
+     * Deletes saved QSOs by id (default: every one), and the test-mode ones. Returns why saving
+     * failed, or ''.
+     */
+    clear(ids = this.saved.map((e) => e.id)) {
+        const error = this.remove(ids);
+        if (error) return error;
         this.testEntries = [];
-        try { this.storage?.removeItem(STORAGE_KEY); } catch (err) { this.saveError = err.message || String(err); }
         this.changed();
+        return '';
     }
 
     /** The saved QSOs as an ADIF file. */

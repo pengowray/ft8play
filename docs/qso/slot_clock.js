@@ -16,6 +16,19 @@ const DT_MIN_DECODES = 5;       // need at least this many decodes before correc
 const DT_DEADBAND_S = 0.05;     // ignore smaller median DT
 const DT_CORRECTION_GAIN = 0.7; // move this fraction of the way each time, to avoid overshoot
 
+let perfOffset = performance.timeOrigin;
+
+/**
+ * Device time (ms since the Unix epoch) for a performance.now() time. performance.timeOrigin stays
+ * the same when the device's clock is set, and performance.now() can stop while it sleeps, so the
+ * offset is measured again. Small differences are ignored: Date.now() has steps of 1 ms.
+ */
+export function perfToDeviceTime(perfMs) {
+    const offset = Date.now() - performance.now();
+    if (Math.abs(offset - perfOffset) > 10) perfOffset = offset;
+    return perfMs + perfOffset;
+}
+
 export class SlotClock {
     /**
      * @param {{mode?: object, now?: () => number}} options now() returns device time in ms (default Date.now)

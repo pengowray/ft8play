@@ -33,6 +33,7 @@ const TEXT = {
     deleted: (call) => `Deleted the QSO with ${call}.`,
     restored: (call) => `Restored the QSO with ${call}.`,
     deleteError: (reason) => `QSO not deleted: the browser could not save the log. Browser error: ${reason}`,
+    deleteAllError: (reason) => `QSOs not deleted: the browser could not save the log. Browser error: ${reason}`,
     undoError: (reason) => `Undo failed: the browser could not save the log. Browser error: ${reason}`,
     edit: (call) => `Edit QSO with ${call}`,
     showAll: (n) => `Show all (${n})`,
@@ -40,7 +41,7 @@ const TEXT = {
     testRow: 'Test mode',
     noDial: 'Unknown',
     noDialTitle: 'This QSO has no band or frequency in the ADIF file. To add them, edit the QSO. To record the band and frequency of later QSOs, choose the radio\'s frequency from the Dial frequency list at the top of the page, or connect Radio control (CAT).',
-    confirmDelete: (n) => `${n === 1 ? 'Delete 1 saved QSO' : `Delete all ${n} saved QSOs`} from this browser? This cannot be undone. To keep a copy, click Cancel and use Download ADIF first.`,
+    confirmDelete: (n) => (n === 1 ? 'Delete 1 saved QSO?' : `Delete all ${n} saved QSOs?`),
     saveError: (reason) => `The log could not be saved in this browser (${reason}). Download ADIF before you close or reload the page, to keep a copy of your QSOs.`,
 };
 
@@ -66,6 +67,8 @@ export class LogPanel {
     constructor(logbook) {
         this.logbook = logbook;
         this.showAll = false;
+        const confirmDialog = $('log-delete-dialog'); // not confirm(), which stops the timers that end a transmission
+        let toDelete = [];
         this.undo = null; // {run, label} of the last delete or import, for the Undo button
         this.editor = new LogEditor({ logbook, onDelete: (entry) => this.deleteOne(entry) });
         logbook.addEventListener('change', () => this.render());
@@ -79,9 +82,18 @@ export class LogPanel {
         $('log-show-all').addEventListener('click', () => { this.showAll = true; this.render(); });
         $('log-download').addEventListener('click', () => this.download());
         $('log-delete').addEventListener('click', () => {
-            const n = logbook.saved.length;
-            if (n && confirm(TEXT.confirmDelete(n))) { logbook.clear(); this.showMessage(''); }
+            toDelete = logbook.saved.map((e) => e.id); // not a QSO logged while the dialog is open
+            if (!toDelete.length) return;
+            $('log-delete-heading').textContent = TEXT.confirmDelete(toDelete.length);
+            confirmDialog.showModal();
         });
+        $('log-delete-cancel').addEventListener('click', () => confirmDialog.close());
+        $('log-delete-confirm').addEventListener('click', () => {
+            confirmDialog.close();
+            const error = logbook.clear(toDelete);
+            this.showMessage(error ? TEXT.deleteAllError(error) : '');
+        });
+        confirmDialog.addEventListener('click', (e) => { if (e.target === confirmDialog) confirmDialog.close(); }); // outside it
         this.render();
     }
 

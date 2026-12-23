@@ -22,6 +22,7 @@ const TEXT = {
     lost: 'USB connection to the radio lost. Check that the cable is plugged in and the radio is on, then connect again.',
     noAnswer: 'The (tr)uSDX did not answer or sent no audio. Check that you chose the right serial port and that the radio has firmware 2.00u or later.',
     silent: 'Turn the (tr)uSDX off and on now: it may be stuck transmitting. The radio stopped sending audio, and restarting the audio failed.',
+    otherVfo: 'the radio is on VFO B or in split. Switch it to VFO A, then enable transmit again.',
     txRejected: 'Transmission stopped: the (tr)uSDX rejected the transmit audio. Try again, and if the error repeats, turn the radio off and on.',
 };
 
@@ -61,6 +62,10 @@ export class RadioControl extends EventTarget {
         return `${this.method.toUpperCase()} line on the serial port`;
     }
 
+    get isQmx() {
+        return this.radio?.model === 'QRP Labs QMX';
+    }
+
     /** How PTT works now, for help text. */
     get pttDescription() {
         if (this.method === 'vox') return 'the radio\'s VOX (see Radio control)';
@@ -85,9 +90,11 @@ export class RadioControl extends EventTarget {
             link.onLost = () => { if (this.link === link && !this.connecting) this.lost(TEXT.lost); };
             if (method === 'cat') {
                 this.radio = new KenwoodRadio(link);
-                await this.radio.connect();
+                // The radio may still be transmitting after a crash or a lost connection. The first
+                // ';' ends a command that was cut off.
+                await Promise.all([link.send(';RX;'), this.radio.connect()]);
                 // A QMX transmits clean FSK from USB audio in its Digi (FSK) mode.
-                if (digitalMode) await this.radio.setMode(this.radio.model === 'QRP Labs QMX' ? MODE.FSK : MODE.USB);
+                if (digitalMode) await this.radio.setMode(this.isQmx ? MODE.FSK : MODE.USB);
             } else if (method === 'trusdx') {
                 await this.connectTrusdx(link);
             } else {
@@ -139,6 +146,7 @@ export class RadioControl extends EventTarget {
         const { link, stream } = this;
         if (stream) await stream.stop().catch(() => {});
         else if (this.pttOn) await this.ptt(false).catch(() => {});
+        else if (this.radio) link.send('RX;').catch(() => {}); // an earlier RX; may have failed. close() sends it
         this.forget();
         if (!keepError) this.error = '';
         await link?.close().catch(() => {});
@@ -183,12 +191,14 @@ export class RadioControl extends EventTarget {
         if (!this.radio || this.connecting || this.pttOn) return; // don't poll during TX
         await this.stream?.settled(); // still switching back to receive
         if (!this.radio || this.pttOn) return;
-        try { await this.radio.getFrequency(); this.changed(); } catch { /* try again next time */ }
+        // With an audio stream on the same port, the shorter command.
+        try { await (this.stream ? this.radio.getFrequency() : this.radio.readStatus()); this.changed(); } catch { /* try again next time */ }
     }
 
     /** Keys or unkeys the transmitter. Throws if the radio can't be reached. */
     async ptt(on) {
         if (this.method === 'vox' || !this.link) { this.pttOn = on; return; }
+        if (on && !this.stream && this.radio?.otherVfo) throw new Error(TEXT.otherVfo);
         this.pttOn = on;
         if (this.stream) await this.stream.key(on);
         else if (this.radio) await this.radio.ptt(on);

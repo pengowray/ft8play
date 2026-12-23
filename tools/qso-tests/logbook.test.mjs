@@ -83,6 +83,11 @@ test('clear deletes the saved log; a failed save is reported', () => {
     const storage = memoryStorage();
     const log = new LogBook({ storage });
     log.add(qso());
+    log.add(qso({ dxCall: 'WA9XYZ', test: true }));
+    const ids = log.saved.map((e) => e.id);
+    log.add(qso({ dxCall: 'G4ABC' })); // logged while the user is asked
+    assert.equal(log.clear(ids), '');
+    assert.deepEqual(log.entries.map((e) => e.dxCall), ['G4ABC']);
     log.clear();
     assert.equal(new LogBook({ storage }).entries.length, 0);
 

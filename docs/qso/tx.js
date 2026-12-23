@@ -12,14 +12,19 @@
 //   'audiostart' audio has started
 //   'pttoff'    unkey now (audio finished, or halted)
 //   'done'      the transmission is over; detail.halted is true if it was stopped early
+//   'stalled'   the audio output stopped working, or the slot was missed (the computer was asleep).
+//               The transmission is halted after this event
 
 import { wsjtxEncode } from '../wsjtx/wsjtx_engine.js';
 import { bitsToTones, genFt8Wave } from './ft8_wave.js';
 import { txDurationSeconds } from './modes.js';
+import { perfToDeviceTime } from './slot_clock.js';
 import { after } from './timers.js';
 
 const PTT_TAIL_MS = 100;        // keep PTT on this long after the audio ends
 const LATE_START_MARGIN_MS = 150; // time needed to start audio when starting late
+const STALLED_MS = 500;         // a transmission that is on for this long after its end is halted
+const MISSED_MS = 1000;         // PTT on this late: the slot was missed
 
 export const SOUND_CARD = 'sound card';
 
@@ -70,8 +75,11 @@ export class Transmitter extends EventTarget {
             this.gain = this.context.createGain();
             this.gain.gain.value = this.level;
             this.gain.connect(this.context.destination);
-            if (this.outputDeviceId && this.context.setSinkId) await this.context.setSinkId(this.outputDeviceId);
         }
+        // Checked every time: if the output can't be opened, each attempt fails, and none of them
+        // plays on the default output.
+        const { context, outputDeviceId } = this;
+        if (context.setSinkId && context.sinkId !== outputDeviceId) await context.setSinkId(outputDeviceId);
         if (this.context.state !== 'running') await this.context.resume();
     }
 
@@ -111,7 +119,7 @@ export class Transmitter extends EventTarget {
 
         const { output } = this;
         if (output === SOUND_CARD) {
-            await this.ensureAudio();
+            try { await this.ensureAudio(); } catch (err) { this.stall(tx); throw err; }
             if (tx !== this.current) return tx; // halted while the audio output was starting
             const ctx = this.context;
             const wave = genFt8Wave(prepared.tones, { sampleRate: ctx.sampleRate, f0: freqHz, symbolSeconds: this.mode.symbolSeconds });
@@ -122,6 +130,10 @@ export class Transmitter extends EventTarget {
             source.connect(this.gain);
             source.start(this.contextTime(audioStart));
             tx.nodes.push(source);
+            // The audio clock stops if the output device fails, so PTT off also has a timer that
+            // doesn't depend on it.
+            const due = audioEnd + PTT_TAIL_MS + STALLED_MS;
+            tx.nodes.push({ stop: after(Math.max(0, due - this.clock.now()), () => this.stall(tx)) });
         } else if (output) {
             const { sampleRate } = output;
             output.book({
@@ -132,7 +144,12 @@ export class Transmitter extends EventTarget {
         }
         // With a sound card, event timers run on the audio clock (silent sources that end at the
         // right moments).
-        this.at(slotStart, () => this.emit('ptton', tx));
+        // In device time, which corrections of the clock from decodes don't change.
+        const pttDue = Math.max(this.clock.toDeviceTime(slotStart), this.clock.deviceNow());
+        this.at(slotStart, () => {
+            if (this.clock.deviceNow() > pttDue + MISSED_MS) this.stall(tx);
+            else this.emit('ptton', tx);
+        });
         this.at(audioStart, () => this.emit('audiostart', tx));
         this.at(audioEnd + PTT_TAIL_MS, () => this.finish(tx));
         return tx;
@@ -144,6 +161,12 @@ export class Transmitter extends EventTarget {
         if (!tx) return;
         tx.halted = true;
         this.finish(tx);
+    }
+
+    stall(tx) {
+        if (tx !== this.current) return;
+        this.emit('stalled', tx);
+        this.halt();
     }
 
     finish(tx) {
@@ -163,7 +186,7 @@ export class Transmitter extends EventTarget {
         const ts = ctx.getOutputTimestamp?.();
         if (ts && ts.performanceTime) {
             // contextTime is the sample being heard now; performanceTime is when.
-            return ts.contextTime + (deviceMs - (performance.timeOrigin + ts.performanceTime)) / 1000;
+            return ts.contextTime + (deviceMs - perfToDeviceTime(ts.performanceTime)) / 1000;
         }
         return ctx.currentTime + (deviceMs - Date.now()) / 1000 - (ctx.outputLatency || ctx.baseLatency || 0);
     }
@@ -177,7 +200,9 @@ export class Transmitter extends EventTarget {
             node.connect(this.gain);
             node.onended = () => { if (!tx.halted) fn(); };
             node.start();
-            node.stop(Math.max(this.context.currentTime, this.contextTime(ms)));
+            // 'ended' comes when the output device is given the audio, not when it is heard, so the
+            // output latency that contextTime() allows for doesn't belong here.
+            node.stop(this.context.currentTime + Math.max(0, ms - this.clock.now()) / 1000);
             tx.nodes.push(node);
         } else {
             const cancel = after(Math.max(0, ms - this.clock.now()), () => { if (!tx.halted) fn(); });

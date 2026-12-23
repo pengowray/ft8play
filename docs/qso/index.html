@@ -242,6 +242,17 @@
     </form>
 </dialog>
 
+<dialog id="log-delete-dialog" class="log-editor" aria-labelledby="log-delete-heading">
+    <form method="dialog">
+        <h2 id="log-delete-heading"></h2>
+        <p>This cannot be undone. To keep a copy, cancel and use Download ADIF first.</p>
+        <div class="log-editor-actions">
+            <button type="button" id="log-delete-confirm" class="quiet">Delete</button>
+            <button type="button" id="log-delete-cancel" autofocus>Cancel</button>
+        </div>
+    </form>
+</dialog>
+
 <script type="module" src="main.js"></script>
 </body>
 </html>

@@ -9,9 +9,10 @@ const POLL_MS = 2000; // read the radio's frequency this often (not while transm
 
 export class RadioPanel {
     /**
-     * @param {{radio: RadioControl, dial: import('../dial.js').Dial, onError: (message: string) => void}} options
+     * @param {{radio: RadioControl, dial: import('../dial.js').Dial, onDisconnect: () => void, onError: (message: string) => void}} options
+     *   onDisconnect: called when Disconnect is pressed, before the radio is disconnected
      */
-    constructor({ radio, dial, onError }) {
+    constructor({ radio, dial, onDisconnect, onError }) {
         this.radio = radio;
         // Why Connect failed, shown here. Other radio errors go to onError (the receive status line).
         this.connectError = '';
@@ -30,7 +31,7 @@ export class RadioPanel {
                 this.render();
             }
         });
-        $('radio-disconnect').addEventListener('click', () => radio.disconnect());
+        $('radio-disconnect').addEventListener('click', () => { onDisconnect(); radio.disconnect(); });
         // The user's Dial frequency tunes the radio; the radio's own frequency becomes the dial.
         dial.addEventListener('change', async (e) => {
             const { hz, from } = e.detail;
@@ -68,7 +69,7 @@ export class RadioPanel {
             : 'not connected';
         let help = '';
         if (!RadioControl.available && !radio.fake && usesPort) help = 'This browser has no Web Serial. Use Chrome or Edge on a computer, or Chrome 148 or later on Android.';
-        else if (method === 'vox') help = 'The page plays the transmit audio, and the radio\'s VOX must switch it to transmit. A QMX in Digi mode switches to transmit when audio arrives over USB.';
+        else if (method === 'vox') help = 'The page plays the transmit audio, and the radio\'s VOX must switch it to transmit. With a QMX, use Digi mode, turn on VOX in its menu, and set Output level to 100%: a QMX ignores audio below 80%.';
         else if (method === 'cat') help = 'Choose the radio\'s serial port. A QMX has up to three serial ports; choose the first. The page sets the radio to Digi mode (QMX) or upper sideband (other radios) and switches it between transmit and receive with the TX; and RX; commands. To change the radio\'s frequency, use the Dial frequency list at the top of the page.';
         else if (method === 'trusdx') help = 'Tunes the (tr)uSDX, sets it to upper sideband and switches it between transmit and receive, over the same USB cable as the audio. The radio stays connected after you press Stop receiving, and its speaker stays off until you press Disconnect.';
         else help = `Keys PTT by turning on the serial port's ${method.toUpperCase()} line while transmitting.`;

@@ -13,7 +13,9 @@ export class SerialLink {
      */
     constructor(port) {
         this.port = port;
-        this.writer = port.writable.getWriter();
+        this.writable = port.writable;
+        this.writer = this.writable.getWriter();
+        this.writeFailed = false;
         this.encoder = new TextEncoder();
         this.waiters = [];      // { prefix, resolve, reject, timer }
         this.closed = false;
@@ -72,8 +74,28 @@ export class SerialLink {
 
     /** Sends bytes. Everything sent on the link goes out in order. */
     write(bytes) {
-        this.queue = this.queue.then(() => this.writer.write(bytes));
+        this.queue = this.queue.catch(() => {}).then(() => this.writeNow(bytes));
         return this.queue;
+    }
+
+    async writeNow(bytes) {
+        if (this.writeFailed) this.renewWriter();
+        try {
+            await this.writer.write(bytes);
+        } catch (err) {
+            this.writeFailed = true;
+            throw err;
+        }
+    }
+
+    /** After a passing write error, a Web Serial port has a new writable stream; the old one stays unusable. */
+    renewWriter() {
+        const { writable } = this.port;
+        if (!writable || writable === this.writable) return;
+        this.writer.releaseLock();
+        this.writable = writable;
+        this.writer = writable.getWriter();
+        this.writeFailed = false;
     }
 
     /** Sends a command without waiting for a reply. */
@@ -108,7 +130,7 @@ export class SerialLink {
         // Closing the writer sends what is still queued; port.close() on its own would discard it,
         // and the last command may be the one that ends a transmission.
         await Promise.race([
-            this.queue.then(() => this.writer.close()).catch(() => {}),
+            this.queue.catch(() => {}).then(() => this.writer.close()).catch(() => {}),
             new Promise(r => setTimeout(r, CLOSE_WRITE_MS)),
         ]);
         try { await this.reader?.cancel(); } catch { /* already closed */ }

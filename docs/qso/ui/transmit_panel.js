@@ -68,11 +68,11 @@ export class TransmitPanel {
         this.setUpButtons();
         this.txRows = this.createTxRows();
         qso.addEventListener('change', () => this.render());
-        radio.addEventListener('change', () => this.renderHelp());
+        radio.addEventListener('change', () => { this.applyLevel(); this.chooseQmxOutput(); this.renderHelp(); });
     }
 
     setUpSettings() {
-        const { transmitter, qso } = this;
+        const { transmitter, qso, radio } = this;
         const txFreq = $('tx-freq');
         txFreq.value = store.get('txFreq', '1500');
         txFreq.addEventListener('change', () => this.setTxFreq(Number(txFreq.value)));
@@ -80,13 +80,16 @@ export class TransmitPanel {
 
         const level = $('tx-level');
         level.value = store.get('txLevel', '0.5');
-        const applyLevel = () => {
-            transmitter.setLevel(Number(level.value));
-            $('tx-level-value').textContent = `${Math.round(level.value * 100)}%`;
+        this.applyLevel = () => {
+            // A QMX in Digi mode makes its own signal from the frequency of the audio. It ignores
+            // audio below 80% of full level, and the level doesn't change its output power.
+            transmitter.setLevel(radio.isQmx ? 1 : Number(level.value));
+            level.closest('label').hidden = radio.isQmx;
+            $('tx-level-value').textContent = `${Math.round(transmitter.level * 100)}%`;
             this.renderSettingsSummary();
         };
-        level.addEventListener('input', () => { applyLevel(); store.set('txLevel', level.value); });
-        applyLevel();
+        level.addEventListener('input', () => { this.applyLevel(); store.set('txLevel', level.value); });
+        this.applyLevel();
 
         $('tx-parity').value = store.get('txParity', 'even');
         $('tx-parity').addEventListener('change', (e) => {
@@ -113,17 +116,49 @@ export class TransmitPanel {
             qso.pauseCqIfOccupied = pause.checked;
         });
 
-        $('tx-output').addEventListener('change', async (e) => {
+        $('tx-output').addEventListener('change', (e) => {
+            this.qmxOutput = false;
             store.set('txOutput', e.target.value);
-            this.renderHelp();
-            try {
-                await transmitter.setOutputDevice(e.target.value);
-            } catch (err) {
-                this.onError(`Could not use audio output "${e.target.selectedOptions[0]?.textContent}": ${err.message}`);
-            }
+            this.useOutput();
         });
         transmitter.outputDeviceId = store.get('txOutput');
         this.fillOutputList();
+        navigator.mediaDevices?.addEventListener?.('devicechange', () => this.fillOutputList());
+    }
+
+    /** Uses the output shown in the list. */
+    async useOutput() {
+        const select = $('tx-output');
+        this.renderHelp();
+        try {
+            await this.transmitter.setOutputDevice(select.value);
+        } catch (err) {
+            this.onError(`Could not use audio output "${select.selectedOptions[0]?.textContent}": ${err.message}`);
+        }
+    }
+
+    /** Whether the user has to choose the QMX's sound card as the output. Not in browsers that can't choose one. */
+    get needsQmxOutput() {
+        return this.radio.isQmx && !this.radio.fake && !$('tx-output').disabled && !$('tx-output').value;
+    }
+
+    /**
+     * While a QMX is connected by CAT and no output is chosen, uses the QMX's sound card if it is
+     * listed. This isn't saved: another radio goes back to the default output.
+     */
+    chooseQmxOutput() {
+        const select = $('tx-output');
+        if (this.needsQmxOutput) {
+            // Windows also lists "Communications - (device)", which can become another device later.
+            const option = [...select.options].find((o) => o.value && o.value !== 'communications' && /\bQMX\b/i.test(o.text));
+            if (!option) return;
+            select.value = option.value;
+            this.qmxOutput = true;
+        } else if (this.qmxOutput && !this.radio.isQmx) {
+            select.value = '';
+            this.qmxOutput = false;
+        } else return;
+        this.useOutput();
     }
 
     /** Sets my transmit audio frequency, from the field or a click in the waterfall. */
@@ -149,11 +184,13 @@ export class TransmitPanel {
 
     async fillOutputList() {
         if (!navigator.mediaDevices?.enumerateDevices) return;
-        const outputs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audiooutput' && d.deviceId !== 'default');
+        const outputs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audiooutput' && d.deviceId && d.deviceId !== 'default');
         const select = $('tx-output');
-        const saved = store.get('txOutput');
+        const saved = this.transmitter.outputDeviceId;
         select.replaceChildren(new Option('Default output', ''), ...outputs.map((d, i) => new Option(d.label || `Output ${i + 1}`, d.deviceId, false, d.deviceId === saved)));
+        if (saved && !outputs.some((d) => d.deviceId === saved)) select.add(new Option('Saved output (not found)', saved, false, true));
         if (!('setSinkId' in AudioContext.prototype)) select.disabled = true;
+        this.chooseQmxOutput();
         this.renderHelp(); // it names the output
     }
 
@@ -162,6 +199,12 @@ export class TransmitPanel {
         $('tx-enable').addEventListener('click', async () => {
             if (qso.enabled) return; // "Transmit enabled" is a state; Halt TX turns it off
             if (transmitter.output === SOUND_CARD) {
+                if (this.needsQmxOutput) {
+                    this.onError('Transmit not enabled: choose the QMX in the Audio output list in the transmit settings. If it is not listed, start receiving from its sound card first.');
+                    $('tx-output').closest('details').open = true;
+                    $('tx-output').focus();
+                    return;
+                }
                 try {
                     await transmitter.ensureAudio();
                 } catch (err) {

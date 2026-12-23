@@ -1,0 +1,64 @@
+// node --test "tools/qso-tests/*.test.mjs"
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { RadioControl } from '../../docs/qso/radio/radio_control.js';
+import { SerialLink } from '../../docs/qso/radio/serial_link.js';
+import { FakeKenwoodPort } from '../../docs/qso/radio/fake_kenwood.js';
+import { perfToDeviceTime } from '../../docs/qso/slot_clock.js';
+
+/** RadioControl connected to a pretend radio that was in the given state. */
+async function connected(state = {}) {
+    const port = Object.assign(new FakeKenwoodPort({ firmware: '1_00_027' }), state);
+    const radio = new RadioControl({ fake: true });
+    radio.openPort = async () => port;
+    await radio.connect('cat');
+    return { port, radio };
+}
+
+test('connecting to a radio that is transmitting switches it to receive', async () => {
+    const { port, radio } = await connected({ tx: true });
+    assert.equal(port.tx, false);
+    assert.equal(port.log[1], 'RX;');
+    assert.ok(radio.isQmx);
+    assert.equal(port.mode, 6);
+    port.tx = true; // as if an earlier RX; had not arrived
+    await radio.disconnect();
+    assert.equal(port.tx, false);
+});
+
+test('VFO B or split: shows the frequency in use, and refuses to transmit', async () => {
+    const { port, radio } = await connected();
+    port.vfoB = true;
+    await radio.refresh();
+    await assert.rejects(radio.ptt(true), /VFO B or in split/);
+    assert.equal(port.tx, false);
+    assert.equal(radio.pttOn, false);
+    port.vfoB = false;
+    await radio.refresh();
+    await radio.ptt(true);
+    await new Promise((r) => setTimeout(r, 10));
+    assert.equal(port.tx, true);
+    await radio.disconnect();
+    assert.equal(port.tx, false);
+});
+
+test('after a failed write, the next command goes out on the port\'s new stream', async () => {
+    const sent = [];
+    const stream = (fail) => new WritableStream({ write(bytes) { if (fail) throw new Error('write failed'); sent.push(new TextDecoder().decode(bytes)); } });
+    const port = { readable: new ReadableStream(), writable: stream(true) };
+    const link = new SerialLink(port);
+    await assert.rejects(link.send('RX;'), /write failed/);
+    port.writable = stream(false);
+    await link.send('RX;');
+    assert.deepEqual(sent, ['RX;']);
+    await link.close();
+});
+
+test('audio times follow the device clock when it is set', (t) => {
+    const perf = performance.now();
+    const before = perfToDeviceTime(perf);
+    const { now } = Date;
+    t.after(() => { Date.now = now; });
+    Date.now = () => now() + 5000;
+    assert.ok(Math.abs(perfToDeviceTime(perf) - before - 5000) < 25);
+});

@@ -5,6 +5,7 @@
 // since it removes FT8 signals.
 
 import { Resampler } from '../dsp/resample.js';
+import { perfToDeviceTime } from '../slot_clock.js';
 
 export async function listInputDevices() {
     if (!navigator.mediaDevices?.enumerateDevices) return [];
@@ -68,7 +69,7 @@ export class SoundCardSource {
         let deviceMs;
         if (ts && ts.performanceTime) {
             const perfAtFrame = ts.performanceTime + (frame / this.inputRate - ts.contextTime) * 1000;
-            deviceMs = performance.timeOrigin + perfAtFrame;
+            deviceMs = perfToDeviceTime(perfAtFrame);
         } else {
             deviceMs = Date.now() - (samples.length / this.inputRate) * 1000;
         }

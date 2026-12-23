@@ -63,9 +63,13 @@ const bandActivity = new BandActivity(document.querySelector('.band-activity'), 
         if (qso.next && !qso.enabled) $('tx-enable').scrollIntoView({ block: 'center', behavior: 'smooth' });
     },
 });
-new RadioPanel({ radio, dial, onError });
+new RadioPanel({ radio, dial, onDisconnect: () => { if (!testMode()) qso.halt(); }, onError });
 radio.addEventListener('change', () => receive.renderDialChoice());
 connectPtt({ transmitter, radio, testMode, halt: () => qso.halt(), onError });
+transmitter.addEventListener('stalled', () => {
+    qso.halt();
+    onError('Transmit stopped: the audio output stopped working, or the computer was asleep. Check the audio output, then enable transmit again.');
+});
 new LogPanel(logbook);
 logbook.addEventListener('change', () => bandActivity.render());
 for (const option of document.querySelectorAll('input[name="ba-filter"]')) {
@@ -120,7 +124,7 @@ transmit.render();
 // Signals from an earlier start, input or band say nothing about which frequencies are clear now.
 let heardKind = null;
 receive.addEventListener('change', () => {
-    if (receive.kind !== heardKind) { heardKind = receive.kind; waterfall.history.forgetSlots(); }
+    if (receive.kind !== heardKind) { heardKind = receive.kind; waterfall.history.forgetSlots(); transmit.fillOutputList(); } // names are listed once the microphone is allowed
     txFreqPicker.render();
 });
 dial.addEventListener('change', () => { waterfall.history.forgetSlots(); txFreqPicker.render(); });
