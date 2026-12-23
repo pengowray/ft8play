@@ -16,7 +16,7 @@ Write down: date, firmware version, computer and browser, band, and power supply
 
 ## Results so far
 
-2026-12-23, on Linux with a 10 W, 30 dB attenuator on the antenna socket. The firmware version is not written down yet. The QSO page itself has not been tried with the radio in a browser.
+2026-12-23, on Linux with a 10 W, 30 dB attenuator on the antenna socket. The firmware version is not written down yet. The QSO page has received from the radio in Chrome, but has not transmitted with it.
 
 ### Receive
 
@@ -29,13 +29,14 @@ A Python script tested the serial port directly.
 
 ### Transmit
 
-The page's own radio and transmit code (`RadioControl`, `TrusdxStream`, `Transmitter`) ran in Node on the computer with the radio. It sent the message "DUMMY LOAD" on 7,076 kHz at 1,500 Hz, with Output level at 30%.
+The page's own radio and transmit code (`RadioControl`, `TrusdxStream`, `Transmitter`) ran in Node on the computer with the radio. It sent the message "DUMMY LOAD" (and later "CQ VK3PGO") on 7,076 kHz at 1,500 Hz, with Output level at 30%.
 
 | Transmission | Receive audio returned after transmit ended |
 |---|---|
 | Halted after 1 s | 0.47 s |
 | Halted after 5 s | 0.46 s |
 | Full message, 13.2 s | 0.22 s |
+| "CQ VK3PGO", 13.2 s, sent twice | 0.22 s both times |
 
 - The radio accepted the audio: it sent no `E;` replies. It stopped sending receive audio during each transmission.
 - After each transmission, the radio's `IF;` reply said it was receiving, and streaming did not need another restart.
@@ -43,6 +44,12 @@ The page's own radio and transmit code (`RadioControl`, `TrusdxStream`, `Transmi
 - After a halt, the radio transmits for about 0.45 s more: the page lets the audio already sent finish (up to 0.25 s), then waits 0.2 s before `RX;`.
 - Receive samples dipped to 83 after each transmission, from the usual 127 or 128. This is probably a click as the radio switches to receive.
 - Not measured: whether the radio put out power, how much, and the frequency, timing and quality of the transmitted signal.
+- An RTL-SDR without an antenna, about 2 m away, did not detect the two CQs at harmonics of the signal between 56 and 113 MHz. This says nothing about the radio, because the same RTL-SDR did not receive FM broadcast stations either. It needs a short wire as an antenna.
+
+### Page in Chrome
+
+- Receive works.
+- A first try at transmitting was with **Test signals** chosen as the input, so the radio was not keyed. The simulated station's answer was mistaken for a real one.
 
 ## Part 1: receive (antenna connected)
 
