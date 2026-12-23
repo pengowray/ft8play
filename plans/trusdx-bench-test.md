@@ -14,6 +14,15 @@ First test of the [QSO page](https://ft8play.pengowray.com/qso/) with a real (tr
 
 Write down: date, firmware version, computer and browser, band, and power supply voltage.
 
+## Results so far
+
+2026-12-23, on Linux with a 10 W, 30 dB attenuator on the antenna socket. A Python script tested the serial port directly. The QSO page itself was not used, and nothing was transmitted. The firmware version is not written down yet.
+
+- The radio answers CAT commands at 115,200 baud, and `FA` changes its frequency on 80, 40, 20, 15 and 10 m.
+- `UA2;` starts the receive audio. Over 60 s it arrived at 7,814 samples/s without a gap longer than 5 ms. That matches the 7,812.5 Hz that the page uses, not the 7,825 Hz in the spec.
+- The radio still answers `FA;` while it sends audio.
+- The audio was almost silent: every sample was 127 or 128 on all five bands. Check whether the radio's volume setting changes this, and check again with an antenna.
+
 ## Part 1: receive (antenna connected)
 
 Leave **Enable transmit** off.
