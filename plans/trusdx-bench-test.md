@@ -39,7 +39,10 @@ The page's own radio and transmit code (`RadioControl`, `TrusdxStream`, `Transmi
 
 - The radio accepted the audio: it sent no `E;` replies. It stopped sending receive audio during each transmission.
 - After each transmission, the radio's `IF;` reply said it was receiving, and streaming did not need another restart.
-- Not measured: output power, and the frequency, timing and quality of the transmitted signal.
+- Receive audio returned right after `RX;`, about 80 ms before the page sent `UA2;`. This firmware restarts streaming without `UA2;`.
+- After a halt, the radio transmits for about 0.45 s more: the page lets the audio already sent finish (up to 0.25 s), then waits 0.2 s before `RX;`.
+- Receive samples dipped to 83 after each transmission, from the usual 127 or 128. This is probably a click as the radio switches to receive.
+- Not measured: whether the radio put out power, how much, and the frequency, timing and quality of the transmitted signal.
 
 ## Part 1: receive (antenna connected)
 
