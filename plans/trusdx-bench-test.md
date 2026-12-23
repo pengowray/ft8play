@@ -16,12 +16,30 @@ Write down: date, firmware version, computer and browser, band, and power supply
 
 ## Results so far
 
-2026-12-23, on Linux with a 10 W, 30 dB attenuator on the antenna socket. A Python script tested the serial port directly. The QSO page itself was not used, and nothing was transmitted. The firmware version is not written down yet.
+2026-12-23, on Linux with a 10 W, 30 dB attenuator on the antenna socket. The firmware version is not written down yet. The QSO page itself has not been tried with the radio in a browser.
+
+### Receive
+
+A Python script tested the serial port directly.
 
 - The radio answers CAT commands at 115,200 baud, and `FA` changes its frequency on 80, 40, 20, 15 and 10 m.
 - `UA2;` starts the receive audio. Over 60 s it arrived at 7,814 samples/s without a gap longer than 5 ms. That matches the 7,812.5 Hz that the page uses, not the 7,825 Hz in the spec.
 - The radio still answers `FA;` while it sends audio.
 - The audio was almost silent: every sample was 127 or 128 on all five bands. Check whether the radio's volume setting changes this, and check again with an antenna.
+
+### Transmit
+
+The page's own radio and transmit code (`RadioControl`, `TrusdxStream`, `Transmitter`) ran in Node on the computer with the radio. It sent the message "DUMMY LOAD" on 7,076 kHz at 1,500 Hz, with Output level at 30%.
+
+| Transmission | Receive audio returned after transmit ended |
+|---|---|
+| Halted after 1 s | 0.47 s |
+| Halted after 5 s | 0.46 s |
+| Full message, 13.2 s | 0.22 s |
+
+- The radio accepted the audio: it sent no `E;` replies. It stopped sending receive audio during each transmission.
+- After each transmission, the radio's `IF;` reply said it was receiving, and streaming did not need another restart.
+- Not measured: output power, and the frequency, timing and quality of the transmitted signal.
 
 ## Part 1: receive (antenna connected)
 
