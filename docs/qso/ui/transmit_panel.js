@@ -1,17 +1,16 @@
-// Transmit panel: QSO state, Call CQ / Answer / Stop, the six standard messages, transmit
-// settings (frequency, even or odd slots, audio output, level), and the banner at the bottom of
-// the window, which has Halt TX.
+// Transmit panel: QSO state, Call CQ / Answer / Stop, the six standard messages, and transmit
+// settings (frequency, even or odd slots, audio output, level). The banner with Halt TX is in
+// tx_banner.js.
 
 import { SOUND_CARD } from '../tx.js';
 import { STATE } from '../sequencer.js';
 import { TX_FREQ_MIN_HZ, TX_FREQ_MAX_HZ } from '../tx_freq.js';
 import { PARTNER } from '../sources/test_signals.js';
 import { senderOf } from '../../ft8_parts.js';
-import { utcTime } from '../band_activity.js';
 import { $, store } from './dom.js';
+import { TxBanner } from './tx_banner.js';
 
 const RESULT_MS = 10000; // how long the result of Set TX to clear spot is shown
-const BANNER_AFTER_MS = 2000; // the banner stays this long after transmit is turned off
 
 // Short enough for one line with a callsign of up to 8 characters, or the buttons below move when
 // the state changes.
@@ -64,12 +63,10 @@ export class TransmitPanel {
         Object.assign(this, { clock, transmitter, qso, radio, testMode, waterfall, onError, onAnswerChange, onDeselect, onSetClear });
         this.selectedDecode = null;
         this.answered = null; // the last decode answered
-        this.bannerUntil = 0; // performance.now() when the banner goes
+        this.banner = new TxBanner({ clock, transmitter, qso, testMode });
         this.setUpSettings();
         this.setUpButtons();
         this.txRows = this.createTxRows();
-        this.keepBannerInView();
-        new IntersectionObserver(([e]) => { this.enableInView = e.isIntersecting; }, { threshold: 1 }).observe($('tx-enable'));
         qso.addEventListener('change', () => this.render());
         radio.addEventListener('change', () => this.renderHelp());
     }
@@ -160,19 +157,6 @@ export class TransmitPanel {
         this.renderHelp(); // it names the output
     }
 
-    /** Keeps the banner, with Halt TX, above a phone's keyboard. Most browsers make the page shorter
-        while the keyboard is open (interactive-widget in index.html); Safari on iPhone doesn't. */
-    keepBannerInView() {
-        const view = window.visualViewport;
-        if (!view) return;
-        const update = () => {
-            const hidden = view.scale > 1.01 ? 0 : Math.max(0, window.innerHeight - view.height - view.offsetTop);
-            document.documentElement.style.setProperty('--keyboard', `${hidden}px`);
-        };
-        view.addEventListener('resize', update);
-        view.addEventListener('scroll', update);
-    }
-
     setUpButtons() {
         const { transmitter, qso } = this;
         $('tx-enable').addEventListener('click', async () => {
@@ -189,16 +173,7 @@ export class TransmitPanel {
         });
         $('call-cq').addEventListener('click', () => qso.callCq({ even: $('tx-parity').value === 'even' }));
         $('answer').addEventListener('click', () => this.answerSelected());
-        $('tx-banner-show').addEventListener('click', () => $('tx-enable').scrollIntoView({ block: 'center', behavior: 'smooth' }));
         $('stop-qso').addEventListener('click', () => qso.stopQso());
-        document.querySelectorAll('[data-halt]').forEach((b) => b.addEventListener('click', () => this.halt()));
-        document.addEventListener('keydown', (e) => {
-            if (e.key !== 'Escape') return;
-            // Escape also closes an open dialog or popover. Then it halts only if a transmission is
-            // on or about to start: a dialog blocks the Halt TX button, so Escape has to work.
-            const closesSomething = document.querySelector('dialog[open], :popover-open');
-            if (transmitter.current || (qso.enabled && !closesSomething)) this.halt();
-        });
     }
 
     /** The rows Tx1 to Tx6. They are created once, so that a press doesn't lose the keyboard focus. */
@@ -363,28 +338,7 @@ export class TransmitPanel {
             tag.classList.toggle('sending', state === 'Sending');
         }
 
-        // The banner has the only Halt TX, so it is there all the time that transmit is on. It stays
-        // a little longer, so that a second press doesn't land on what is behind it.
-        if (sending || qso.enabled) this.bannerUntil = performance.now() + BANNER_AFTER_MS;
-        const banner = $('tx-banner');
-        const paused = qso.cqPaused; // the user has to decide, and the panel may be out of view
-        banner.hidden = paused ? this.enableInView : performance.now() >= this.bannerUntil;
-        document.querySelector('.tx-banner .halt').hidden = paused;
-        $('tx-banner-show').hidden = !paused;
-        if (!banner.hidden) {
-            banner.dataset.state = sending ? 'sending' : qso.enabled ? 'waiting' : 'off';
-            const next = qso.nextTxTime;
-            const [label, text] = sending ? [test ? 'Test mode: sending' : 'Transmitting', tx.sent]
-                : paused ? ['CQ paused', `TX ${qso.txFreqHz} Hz ${!this.txOccupied ? 'is no longer occupied' : this.txOccupant ? `occupied by ${this.txOccupant}` : 'is occupied'}`]
-                : !qso.enabled ? ['Transmit off', '']
-                : [test ? 'Test mode: waiting' : 'Waiting to transmit', next == null ? '' : `Next TX at ${utcTime(next)} UTC`];
-            $('tx-banner-label').textContent = label;
-            $('tx-banner-text').textContent = text || '\u00a0'; // keeps the height of the line
-            $('tx-banner-freq').textContent = sending ? ` · ${tx.freqHz} Hz` : '';
-            // A digit-wide space, so that nothing moves.
-            $('tx-banner-left').textContent = sending
-                ? `${Math.max(0, (tx.audioEnd - now) / 1000).toFixed(0).padStart(2, '\u2007')}\u00a0s\u00a0left` : '';
-        }
+        this.banner.render({ sending, occupied: this.txOccupied, occupant: this.txOccupant });
 
         // Why nothing is sent, or how to stop.
         const blocker = qso.enabled ? null : qso.blocker();
