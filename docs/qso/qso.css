@@ -380,6 +380,7 @@ button.icon:hover { color: var(--text); border-color: var(--line); }
 .log thead th { color: var(--muted); font-weight: 600; font-size: 13px; }
 /* Test-mode QSOs (not saved) are muted so they read as different from the real log. */
 .log tr.log-test td { color: var(--muted); }
+@media (min-width: 641px) { .log-narrow { display: none; } }
 .log td.missing { color: var(--muted); font-style: italic; }
 .log .grid-under-call { display: none; }
 @media (max-width: 640px) {
@@ -387,12 +388,12 @@ button.icon:hover { color: var(--text); border-color: var(--line); }
     .log-actions button { white-space: nowrap; padding-inline: 12px; }
     .log-actions .quiet { padding-inline: 0; }
     /* The grid goes under the callsign, and Edit stays visible when the table scrolls. */
-    .log .grid-column { display: none; }
+    .log .grid-column, .log-wide { display: none; }
     .log .grid-under-call { display: block; color: var(--muted); }
     .log table { font-size: 13px; }
     .log th, .log td { padding: 3px 4px; }
     .log th:first-child, .log td:first-child { padding-left: 0; }
-    .log td.call { white-space: normal; }
+    .log td.call, .log td:nth-last-child(2) { white-space: normal; } /* the band, or e.g. Test mode */
     .log th:last-child, .log td:last-child { position: sticky; right: 0; background: var(--panel); padding-inline: 0; }
     .log button.icon { padding: 10px 6px; }
 }

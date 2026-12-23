@@ -181,7 +181,9 @@ export class LogPanel {
             td.textContent = TEXT.testRow;
         } else if (q.dialHz) {
             const band = bandName(q.dialHz);
-            td = partsCell(band ? [`${band} ·`, formatMHz(q.dialHz)] : [formatMHz(q.dialHz)]);
+            td.textContent = band ?? formatMHz(q.dialHz);
+            // No room for the frequency on a phone (see qso.css): Edit shows it.
+            if (band) td.append(Object.assign(document.createElement('span'), { className: 'log-wide', textContent: ` · ${formatMHz(q.dialHz)}` }));
         } else if (q.band) {
             td.textContent = bandLabel(q.band);
         } else {
