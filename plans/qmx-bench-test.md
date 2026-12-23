@@ -73,7 +73,10 @@ The third CQ, on 28.074 MHz with VOX and IQ mode off and the timeout on, **faile
 - The page's audio is not the cause: a 1,560 Hz tone from the page reached the QMX's sound card with nothing else in it, and the volume is 100%.
 - The display showed no "S" (SWR protection) and no "E" was reported. The supply was 9.2 V, as for the first QMX.
 - After `FR0;FT0;` the QMX answered `SP0;` and gave 28.074 MHz for VFO B, but its display still showed split with VFO B on 21.0946 MHz.
-- Next: read the reason on the QMX's Diagnostics screen (Hardware tests in its terminal), then try again after switching the radio off and on.
+- Switching the radio off and on restored split, VOX, IQ mode and the timeout to its own settings, so it had not saved the page's changes.
+- Its Diagnostics screen (Hardware tests in its terminal), read while receiving, showed no fault: supply 9.1 V, 3.34 V and 4.99 V supplies OK, transmitter enabled on 20 m.
+- The fourth CQ, on 28.074 MHz after the restart, with split, VOX, IQ mode and the timeout off, **failed** too. The QMX answered `TQ1;` (transmitting) at 1.5, 3, 6 and 10 s, but the RTL-SDR received no FT8 signal between 27.4 and 29.4 MHz.
+- Next: transmit for 2 to 3 s from the Diagnostics screen, which needs no audio or commands from the page and shows output power, SWR and the power amplifier's voltage. That screen has no SWR protection, so check the dummy load first.
 
 ### Still to test
 
