@@ -69,6 +69,7 @@ export class TransmitPanel {
         this.setUpButtons();
         this.txRows = this.createTxRows();
         this.keepBannerInView();
+        new IntersectionObserver(([e]) => { this.enableInView = e.isIntersecting; }, { threshold: 1 }).observe($('tx-enable'));
         qso.addEventListener('change', () => this.render());
         radio.addEventListener('change', () => this.renderHelp());
     }
@@ -307,11 +308,13 @@ export class TransmitPanel {
         // The first word of a message is the station it is for, or CQ.
         const to = qso.next?.text.split(' ')[0].replace(/[<>]/g, '');
         $('tx-enable-text').textContent = qso.enabled ? 'Transmit enabled' : 'Enable transmit';
-        $('tx-enable-to').textContent = !to ? '' : to === 'CQ' ? 'Next message: CQ' : `Next message to: ${to}`;
+        // While CQ is paused, say that this goes on calling on the occupied frequency.
+        const onOccupied = qso.cqPaused && this.txOccupied;
+        $('tx-enable-to').textContent = !to ? '' : to === 'CQ' ? `Next message: CQ${onOccupied ? ` on ${qso.txFreqHz} Hz` : ''}` : `Next message to: ${to}`;
         enable.classList.toggle('on', qso.enabled);
         enable.setAttribute('aria-disabled', String(qso.enabled)); // not disabled, which would lose the focus
         enable.disabled = !qso.enabled && (!!blocker || !qso.next);
-        enable.classList.toggle('primary', !qso.enabled && !!qso.next && !toAnswer);
+        enable.classList.toggle('primary', !qso.enabled && !!qso.next && !toAnswer && !onOccupied);
         const drop = dropButton(qso);
         $('stop-qso').hidden = !drop;
         if (drop) {
@@ -365,7 +368,7 @@ export class TransmitPanel {
         if (sending || qso.enabled) this.bannerUntil = performance.now() + BANNER_AFTER_MS;
         const banner = $('tx-banner');
         const paused = qso.cqPaused; // the user has to decide, and the panel may be out of view
-        banner.hidden = !paused && performance.now() >= this.bannerUntil;
+        banner.hidden = paused ? this.enableInView : performance.now() >= this.bannerUntil;
         document.querySelector('.tx-banner .halt').hidden = paused;
         $('tx-banner-show').hidden = !paused;
         if (!banner.hidden) {
