@@ -79,7 +79,9 @@ The third CQ, on 28.074 MHz with VOX and IQ mode off and the timeout on, **faile
 - A plain carrier on 28.074 MHz from the Diagnostics screen, without audio from the page: the QMX measured 2.4 W, SWR 1.27 and 7.7 V at the power amplifier. It stopped by itself within 0.8 s.
 - **The RTL-SDR did not receive that carrier either**, only the switching noise, which lasted about 0.5 s. So its recordings do not show whether the third and fourth CQs were transmitted.
 - The dummy load felt slightly loose. A loose connector can radiate much more than a tight one, which could be why only the first two CQs were received strongly. It does not explain why both signals started on the wrong frequency and stopped 3.5 s into the slot.
-- Next: tighten the dummy load, put the RTL-SDR's antenna beside it, check that a carrier or CQ is received, and only then judge the QMX. The power meter on its display is a second check.
+- After the dummy load was connected another way, the Diagnostics carrier measured 2.4 to 2.5 W and SWR 1.23 to 1.26, for about 0.5 s. The RTL-SDR again received only the switching noise.
+- A fifth CQ, on 28.074 MHz with the same settings as the fourth, ran normally: the QMX answered `TQ1;` at 1.5, 3, 6 and 10 s, and the switching noise lasted for the whole message. The RTL-SDR did not receive the message, also when its recording was searched for this exact message. **Not known** whether it was transmitted correctly, because the RTL-SDR can't hear even a known 2.5 W carrier from this setup. Its gain can't be set through the Linux driver.
+- Next: use a receiver that can hear it. The first QMX can receive on 20 m, or the HackRF with its input near the dummy load. The power meter on the QMX's display shows whether there is power for the whole message.
 
 ### Still to test
 
