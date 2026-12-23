@@ -11,8 +11,6 @@ import { IqToUsbAudio } from '../dsp/iq_to_audio.js';
 const SAMPLE_RATE = 240000;  // 20 x 12 kHz; within the RTL2832U's 225-300 kS/s range
 const OFFSET_HZ = 20000;     // tune this far above the dial, so the DC spike stays out of the audio
 const READ_SAMPLES = 24576;  // about 0.1 s per read; 49152 bytes, a multiple of the 512-byte USB packet
-// Group delay of IqToUsbAudio's filters (331 taps at 12 kHz, 45 at 48 kHz, 43 at 240 kHz).
-const FILTER_DELAY_MS = (165 / 12000 + 22 / 48000 + 21 / 240000) * 1000;
 
 export class RtlSdrSource {
     /**
@@ -80,7 +78,7 @@ export class RtlSdrSource {
             this.level = 20 * Math.log10(peak / 127.5 || 1e-9);
 
             const audio = this.converter.processU8(iq);
-            const startTime = anchor + (outputCount / 12000) * 1000 - FILTER_DELAY_MS;
+            const startTime = anchor + (outputCount / 12000) * 1000 - this.converter.delayMs;
             inputCount += READ_SAMPLES;
             outputCount += audio.length;
             this.onAudio(audio, startTime + this.clock.offsetMs);

@@ -31,4 +31,12 @@ export function dialOptions(hz, noValue) {
     return options;
 }
 
+/** Makes an input under Receive from unavailable, with the reason as its tooltip. */
+export function disableInput(kind, reason) {
+    const choice = document.querySelector(`input[name="source"][value="${kind}"]`);
+    choice.disabled = true;
+    choice.parentElement.title = reason;
+    choice.parentElement.classList.add('unavailable');
+}
+
 export const EDIT_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 3a2.8 2.8 0 0 1 4 4L7.5 20.5 2 22l1.5-5.5z"/><path d="m15 5 4 4"/></svg>';

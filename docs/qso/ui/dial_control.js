@@ -1,6 +1,6 @@
 // The Dial frequency list in the receive panel, and a note after it when choosing a
 // frequency does something other than tune the chosen input or radio. Shown for the inputs that
-// use a radio or an RTL-SDR, and whenever CAT is connected. It is the only place that shows the
+// use a radio, an RTL-SDR or a HackRF, and whenever CAT is connected. It is the only place that shows the
 // frequency while receiving.
 
 import { $, dialOptions } from './dom.js';
@@ -10,7 +10,7 @@ const TEXT = {
     notConnected: 'Not connected',
     note: {
         logOnly: 'For the log only. Choose the frequency the radio is on.',
-        both: 'Tunes the radio. The RTL-SDR follows the radio.',
+        both: (sdr) => `Tunes the radio. The ${sdr} follows the radio.`,
     },
 };
 
@@ -30,13 +30,13 @@ export class DialControl {
         dial.addEventListener('change', () => this.render(this.kind));
     }
 
-    /** @param {string} kind the chosen input: 'soundcard', 'qmx', 'trusdx', 'rtlsdr', 'test' or 'file' */
+    /** @param {string} kind the chosen input: 'soundcard', 'qmx', 'trusdx', 'rtlsdr', 'hackrf', 'test' or 'file' */
     render(kind) {
         this.kind = kind;
         const cat = this.cat();
-        const rtl = kind === 'rtlsdr';
+        const sdr = { rtlsdr: 'RTL-SDR', hackrf: 'HackRF' }[kind];
         const ownCat = kind === 'qmx' || kind === 'trusdx'; // Start receiving connects radio control
-        this.field.hidden = !(rtl || kind === 'soundcard' || ownCat || cat);
+        this.field.hidden = !(sdr || kind === 'soundcard' || ownCat || cat);
         if (this.field.hidden) return;
 
         // The radio's own frequency is used, so there is nothing to choose until it connects.
@@ -58,6 +58,6 @@ export class DialControl {
             this.select.prepend(options[0]);
         }
         this.select.value = hz ?? '';
-        this.note.textContent = rtl && cat ? TEXT.note.both : rtl || cat ? '' : TEXT.note.logOnly;
+        this.note.textContent = sdr && cat ? TEXT.note.both(sdr) : sdr || cat ? '' : TEXT.note.logOnly;
     }
 }

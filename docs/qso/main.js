@@ -2,6 +2,7 @@
 // radio control, and connects them to the page's panels (ui/*.js).
 //
 // URL options: ?fake-rtlsdr  simulated RTL-SDR, for testing without one
+//              ?fake-hackrf  simulated HackRF, also for transmitting
 //              ?fake-radio   simulated QMX or (tr)uSDX on a pretend serial port
 
 import { SlotClock } from './slot_clock.js';
@@ -11,6 +12,7 @@ import { BandActivity, utcTime } from './band_activity.js';
 import { Transmitter, SOUND_CARD } from './tx.js';
 import { QsoController } from './qso_controller.js';
 import { RadioControl } from './radio/radio_control.js';
+import { HackRfOutput } from './radio/hackrf_output.js';
 import { senderOf } from '../ft8_parts.js';
 import { $, store } from './ui/dom.js';
 import { ReceivePanel } from './ui/receive_panel.js';
@@ -38,7 +40,11 @@ const radio = new RadioControl({ fake: fakeRadio, clock, store: fakeRadio ? null
 const dial = new Dial();
 const logbook = new LogBook();
 
-const receive = new ReceivePanel({ clock, pipeline, dial, radio, fakeRtl: params.has('fake-rtlsdr') });
+const hackrfOutput = new HackRfOutput();
+const receive = new ReceivePanel({
+    clock, pipeline, dial, radio, hackrfOutput,
+    fakeRtl: params.has('fake-rtlsdr'), fakeHackrf: params.has('fake-hackrf'),
+});
 const onError = (message) => receive.showError(message);
 const testMode = () => receive.testMode;
 const transmit = new TransmitPanel({
@@ -52,6 +58,7 @@ const bandActivity = new BandActivity(document.querySelector('.band-activity'), 
     onHover: (d) => waterfall.showSignal(d ? d.freqHz : null),
     onSelect: (d) => transmit.select(d),
     isOwn: (d, slot) => qso.isOwn(d, slot),
+    sentIn: (slot) => qso.sentIn(slot),
     worked: (call) => logbook.worked(call, { test: testMode() }),
     onPick: (d) => {
         transmit.select(d);
@@ -64,7 +71,10 @@ const bandActivity = new BandActivity(document.querySelector('.band-activity'), 
         if (qso.next && !qso.enabled) $('tx-enable').scrollIntoView({ block: 'center', behavior: 'smooth' });
     },
 });
-new RadioPanel({ radio, dial, onDisconnect: () => { if (!testMode()) qso.halt(); }, onError });
+// Before RadioPanel, which makes the radio's frequency the dial's: that is no band change for a HackRF
+// that the radio has just replaced as the transmitter.
+radio.addEventListener('change', chooseTxOutput);
+const radioPanel = new RadioPanel({ radio, dial, hackrf: () => !!transmitter.output?.ptt, onDisconnect: () => { if (!testMode()) qso.halt(); }, onError });
 radio.addEventListener('change', () => receive.renderDialChoice());
 connectPtt({ transmitter, radio, testMode, halt: () => qso.halt(), onError });
 transmitter.addEventListener('stalled', () => {
@@ -110,26 +120,30 @@ pipeline.addEventListener('decodes', (e) => {
 pipeline.addEventListener('error', (e) => onError(`Decoder error: ${e.detail.message}`));
 
 // Transmit audio goes to the simulated band in test mode, to a (tr)uSDX over its USB cable when
-// it is connected that way, or else to the sound card. When that changes, transmitting halts, so
+// it is connected that way, or else to the sound card. While a HackRF is the input, it transmits,
+// unless a radio is connected as well. When that changes, transmitting halts, so
 // a QSO with the simulated station can't carry on over the air (or the other way round), and a
 // (tr)uSDX that disconnects doesn't leave the page playing FT8 through the computer's speakers.
 function chooseTxOutput() {
-    const output = receive.testMode ? null : radio.stream ?? SOUND_CARD;
-    if (output === transmitter.output) return;
-    transmit.halt();
-    transmitter.output = output;
+    const hackrf = receive.chosenKind === 'hackrf' && !radio.link;
+    const output = hackrf ? hackrfOutput : receive.testMode ? null : radio.stream ?? SOUND_CARD;
+    if (output !== transmitter.output) {
+        transmit.halt();
+        transmitter.output = output;
+    }
+    transmit.checkOutput();
+    transmit.render();
+    radioPanel.render();
 }
-receive.addEventListener('change', () => { chooseTxOutput(); transmit.render(); bandActivity.render(); });
+receive.addEventListener('change', () => { chooseTxOutput(); bandActivity.render(); });
 chooseTxOutput();
-transmit.render();
 // Signals from an earlier start, input or band say nothing about which frequencies are clear now.
 let heardKind = null;
 receive.addEventListener('change', () => {
     if (receive.kind !== heardKind) { heardKind = receive.kind; waterfall.history.forgetSlots(); transmit.fillOutputList(); } // names are listed once the microphone is allowed
     txFreqPicker.render();
 });
-dial.addEventListener('change', () => { waterfall.history.forgetSlots(); txFreqPicker.render(); });
-radio.addEventListener('change', chooseTxOutput);
+dial.addEventListener('change', () => { transmit.checkOutput(); transmit.render(); waterfall.history.forgetSlots(); txFreqPicker.render(); });
 // Only Test signals has a station that answers; a simulated RTL-SDR doesn't.
 transmitter.addLoopback((tx) => { if (receive.testMode) receive.source?.hear?.(tx); });
 

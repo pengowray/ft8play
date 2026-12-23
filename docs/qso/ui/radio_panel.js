@@ -3,17 +3,20 @@
 // follow each other (see dial.js for the rules).
 
 import { RadioControl } from '../radio/radio_control.js';
+import { TEXT as HACKRF_TEXT } from './inputs/hackrf_input.js';
 import { $, store } from './dom.js';
 
 const POLL_MS = 2000; // read the radio's frequency this often (not while transmitting)
 
 export class RadioPanel {
     /**
-     * @param {{radio: RadioControl, dial: import('../dial.js').Dial, onDisconnect: () => void, onError: (message: string) => void}} options
+     * @param {{radio: RadioControl, dial: import('../dial.js').Dial, hackrf: () => boolean, onDisconnect: () => void, onError: (message: string) => void}} options
+     *   hackrf: whether the page transmits with a HackRF
      *   onDisconnect: called when Disconnect is pressed, before the radio is disconnected
      */
-    constructor({ radio, dial, onDisconnect, onError }) {
+    constructor({ radio, dial, hackrf, onDisconnect, onError }) {
         this.radio = radio;
+        this.hackrf = hackrf;
         // Why Connect failed, shown here. Other radio errors go to onError (the receive status line).
         this.connectError = '';
         this.method = $('radio-method');
@@ -63,12 +66,13 @@ export class RadioPanel {
         // The choices apply when connecting, so they can't be changed until Disconnect.
         this.method.disabled = $('radio-baud').disabled = connected || radio.connecting;
         $('radio-connect').disabled = radio.connecting || (!RadioControl.available && !radio.fake);
-        $('radio-summary').textContent = method === 'vox' ? 'none (VOX)'
+        $('radio-summary').textContent = method === 'vox' ? (this.hackrf() ? 'none (the HackRF transmits)' : 'none (VOX)')
             : connected ? radio.label
             : radio.connecting ? 'connecting…'
             : 'not connected';
         let help = '';
         if (!RadioControl.available && !radio.fake && usesPort) help = 'This browser has no Web Serial. Use Chrome or Edge on a computer, or Chrome 148 or later on Android.';
+        else if (method === 'vox' && this.hackrf()) help = 'The HackRF transmits. To transmit with another radio instead, choose how that radio is connected, and press Connect.';
         else if (method === 'vox') help = 'The page plays the transmit audio, and the radio\'s VOX must switch it to transmit. With a QMX, use Digi mode, turn on VOX in its menu, and set Output level to 100%: a QMX ignores audio below 80%.';
         else if (method === 'cat') help = radio.isQmx ? 'The page sets the QMX to Digi mode, sets its frequency and switches it between transmit and receive, over the same USB cable as the audio. After you press Stop receiving, the radio stays connected until you press Disconnect.'
             : 'For radios that use Kenwood TS-480 commands. The page sets the radio to upper sideband, sets its frequency from the Dial frequency list and switches it between transmit and receive. For a QMX, choose QMX under Receive from instead: that also sets up the QMX\'s audio.';
@@ -88,18 +92,25 @@ export class RadioPanel {
  *          halt: () => void, onError: (message: string) => void}} options
  */
 export function connectPtt({ transmitter, radio, testMode, halt, onError }) {
+    // A HackRF is keyed by its transmit output (HackRfOutput), everything else by radio control.
+    const keyer = () => (transmitter.output?.ptt ? transmitter.output : radio);
+    let keyings = 0;
     transmitter.addEventListener('ptton', async () => {
-        if (testMode()) return;
-        try { await radio.ptt(true); } catch (err) { halt(); onError(`PTT failed, transmit stopped: ${err.message}`); }
+        keyings++;
+        if (testMode() && keyer() === radio) return;
+        try { await keyer().ptt(true); } catch (err) { halt(); onError(`PTT failed, transmit stopped: ${err.message}`); }
     });
     transmitter.addEventListener('pttoff', async () => {
-        if (!radio.pttOn) return;
+        const keyed = keyer();
+        const keying = keyings;
+        if (!keyed.pttOn) return;
         try {
-            await radio.ptt(false);
+            await keyed.ptt(false);
         } catch {
             await new Promise(r => setTimeout(r, 500)); // one retry
-            try { await radio.ptt(false); } catch (err) {
-                onError(`Could not unkey the radio: ${err.message}. The radio may still be transmitting. Switch it to receive with its own controls, or turn it off.`);
+            if (keyings !== keying) return; // it would stop the next transmission, which has begun
+            try { await keyed.ptt(false); } catch (err) {
+                onError(keyed !== radio ? HACKRF_TEXT.stillOn(err.message) : `Could not unkey the radio: ${err.message}. The radio may still be transmitting. Switch it to receive with its own controls, or turn it off.`);
             }
         }
     });
@@ -113,9 +124,9 @@ export function connectPtt({ transmitter, radio, testMode, halt, onError }) {
     // a (tr)uSDX needs (see trusdx_stream.js). Halting when Chrome asks was
     // tested with a QMX (plans/qmx-bench-test.md); sending RX from pagehide was not.
     window.addEventListener('beforeunload', (e) => {
-        if (!radio.pttOn) return;
+        if (!keyer().pttOn) return;
         halt();
         e.preventDefault();
     });
-    window.addEventListener('pagehide', () => { halt(); radio.unkeyNow(); });
+    window.addEventListener('pagehide', () => { const keyed = keyer(); halt(); keyed.unkeyNow(); });
 }

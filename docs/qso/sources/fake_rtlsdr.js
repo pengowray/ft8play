@@ -8,17 +8,20 @@ import { bitsToTones, Ft8Synth } from '../ft8_wave.js';
 import { SCRIPT, FREQS } from './test_signals.js';
 
 export class FakeRtlProvider {
-    constructor({ clock }) {
+    /** offsetHz: how far above the dial frequency the input tunes */
+    constructor({ clock, offsetHz = 20000 }) {
         this.clock = clock;
+        this.offsetHz = offsetHz;
     }
     async get() {
-        return new FakeRtlDevice(this.clock);
+        return new FakeRtlDevice(this.clock, this.offsetHz);
     }
 }
 
 class FakeRtlDevice {
-    constructor(clock) {
+    constructor(clock, offsetHz) {
         this.clock = clock;
+        this.offsetHz = offsetHz;
         this.rate = 240000;
         this.center = 14094000;
         this.gain = null;
@@ -50,7 +53,7 @@ class FakeRtlDevice {
     /** Signals for a slot: [{ synth, startSample }] with frequencies relative to the tuned centre. */
     signalsFor(slot) {
         if (this.slotSignals.has(slot)) return this.slotSignals.get(slot);
-        const dial = this.center - 20000;
+        const dial = this.center - this.offsetHz;
         const parity = this.clock.isEvenSlot(slot) ? 'even' : 'odd';
         const step = Math.floor(slot / 2) % 4;
         const list = [];

@@ -45,6 +45,8 @@ export class Transmitter extends EventTarget {
         /**
          * Where transmit audio goes: SOUND_CARD; null for nowhere (test mode); or an object that
          * plays it itself, such as TrusdxStream: { sampleRate, book({ samples, startsAt, level }) }.
+         * One without a sampleRate gets the tones instead of samples, such as HackRfOutput:
+         * { book({ tones, freqHz, symbolSeconds, startsAt }) }.
          */
         this.output = SOUND_CARD;
     }
@@ -136,11 +138,13 @@ export class Transmitter extends EventTarget {
             tx.nodes.push({ stop: after(Math.max(0, due - this.clock.now()), () => this.stall(tx)) });
         } else if (output) {
             const { sampleRate } = output;
-            output.book({
-                samples: genFt8Wave(prepared.tones, { sampleRate, f0: freqHz, symbolSeconds: this.mode.symbolSeconds }),
-                startsAt: this.clock.toDeviceTime(audioStart),
+            const { symbolSeconds } = this.mode;
+            const startsAt = this.clock.toDeviceTime(audioStart);
+            output.book(sampleRate ? {
+                samples: genFt8Wave(prepared.tones, { sampleRate, f0: freqHz, symbolSeconds }),
+                startsAt,
                 level: () => this.level,
-            });
+            } : { tones: prepared.tones, freqHz, symbolSeconds, startsAt });
         }
         // With a sound card, event timers run on the audio clock (silent sources that end at the
         // right moments).

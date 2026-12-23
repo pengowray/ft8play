@@ -1,5 +1,5 @@
-// Receive panel: chooses where audio comes from (sound card, QMX, (tr)uSDX, RTL-SDR, test
-// signals or an audio file), starts and stops it, and shows the receive status line and input level.
+// Receive panel: chooses where audio comes from (sound card, QMX, (tr)uSDX, RTL-SDR,
+// HackRF, test signals or an audio file), starts and stops it, and shows the receive status line and input level.
 // The status line also shows errors from the other panels (see showError).
 //
 // Each input is a module in ui/inputs/ with the same shape: kind, realSignals, help,
@@ -13,6 +13,7 @@ import { SoundCardInput } from './inputs/sound_card_input.js';
 import { QmxInput } from './inputs/qmx_input.js';
 import { TrusdxInput } from './inputs/trusdx_input.js';
 import { RtlSdrInput } from './inputs/rtlsdr_input.js';
+import { HackRfInput } from './inputs/hackrf_input.js';
 import { TestSignalsInput } from './inputs/test_input.js';
 import { AudioFileInput } from './inputs/file_input.js';
 import { DialControl } from './dial_control.js';
@@ -22,13 +23,15 @@ export class ReceivePanel extends EventTarget {
     /**
      * @param {{clock: import('../slot_clock.js').SlotClock, pipeline: import('../rx_pipeline.js').RxPipeline,
      *          dial: import('../dial.js').Dial, radio: import('../radio/radio_control.js').RadioControl,
-     *          fakeRtl?: boolean}} options
-     *   fakeRtl: use a simulated RTL-SDR (?fake-rtlsdr)
+     *          hackrfOutput: import('../radio/hackrf_output.js').HackRfOutput,
+     *          fakeRtl?: boolean, fakeHackrf?: boolean}} options
+     *   fakeRtl, fakeHackrf: use a simulated RTL-SDR (?fake-rtlsdr) or HackRF (?fake-hackrf)
      */
-    constructor({ clock, pipeline, dial, radio, fakeRtl = false }) {
+    constructor({ clock, pipeline, dial, radio, hackrfOutput, fakeRtl = false, fakeHackrf = false }) {
         super();
         const cat = () => !!radio.radio; // radio control reads and sets the radio's frequency
         this.fakeRtl = fakeRtl;
+        this.fakeHackrf = fakeHackrf;
         this.radio = radio;
         this.clock = clock;
         this.pipeline = pipeline;
@@ -48,6 +51,10 @@ export class ReceivePanel extends EventTarget {
             qmx: new QmxInput({ radio, setState: (text) => this.setState(text) }),
             trusdx: new TrusdxInput({ radio, setState: (text) => this.setState(text) }),
             rtlsdr: new RtlSdrInput({ dial, fake: fakeRtl, running: running('rtlsdr') }),
+            hackrf: new HackRfInput({
+                dial, fake: fakeHackrf, running: running('hackrf'), output: hackrfOutput,
+                onError: (message) => this.showError(message),
+            }),
             test: new TestSignalsInput(),
             file: new AudioFileInput({
                 clock, pipeline,
@@ -69,16 +76,21 @@ export class ReceivePanel extends EventTarget {
         });
     }
 
-    /** True while Test signals, or a simulated RTL-SDR or QMX, is chosen, also before receiving starts: nothing
-        is really transmitted. */
+    /** True while Test signals, or a simulated RTL-SDR, HackRF or QMX, is chosen, also before receiving
+        starts: nothing is really transmitted. */
     get testMode() {
-        const kind = this.kind ?? this.selectedKind;
-        return kind === 'test' || (kind === 'rtlsdr' && this.fakeRtl) || (kind === 'qmx' && this.radio.fake);
+        const kind = this.chosenKind;
+        return kind === 'test' || (kind === 'rtlsdr' && this.fakeRtl) || (kind === 'hackrf' && this.fakeHackrf) || (kind === 'qmx' && this.radio.fake);
     }
 
     /** True when decodes come from real signals, which can be used to correct the clock. */
     get realSignals() {
         return !!this.kind && this.inputs[this.kind].realSignals;
+    }
+
+    /** The kind of the running input, or else of the chosen one. */
+    get chosenKind() {
+        return this.kind ?? this.selectedKind;
     }
 
     get selectedKind() {

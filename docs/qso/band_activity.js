@@ -18,16 +18,17 @@ export class BandActivity {
      * @param {HTMLElement} root element containing a <tbody>-less <table> and an .ba-empty element
      * @param {{onHover?: (decode: object|null) => void, onSelect?: (decode: object) => void,
      *          onPick?: (decode: object) => void, onAnswer?: () => void,
-     *          isOwn?: (decode: object, slot: number) => boolean,
+     *          isOwn?: (decode: object, slot: number) => boolean, sentIn?: (slot: number) => boolean,
      *          worked?: (call: string) => ({bands: string[], anyBandUnknown: boolean, last: number}|null)}} options
-     *   isOwn: whether a decode is my own transmission; worked: earlier QSOs with a station (see LogBook)
+     *   isOwn: whether a decode is my own transmission; sentIn: whether I transmitted in a slot; worked: earlier QSOs with a station (see LogBook)
      */
-    constructor(root, { onHover = () => {}, onSelect = () => {}, onPick = () => {}, onAnswer = () => {}, isOwn = () => false, worked = () => null } = {}) {
+    constructor(root, { onHover = () => {}, onSelect = () => {}, onPick = () => {}, onAnswer = () => {}, isOwn = () => false, sentIn = () => false, worked = () => null } = {}) {
         this.root = root;
         this.table = root.querySelector('table');
         this.empty = root.querySelector('.ba-empty');
         this.help = root.querySelector('.help'); // how to answer: until a message is selected
         this.isOwn = isOwn;
+        this.sentIn = sentIn;
         this.worked = worked;
         this.onHover = onHover;
         this.onSelect = onSelect; // click: select a decode
@@ -136,6 +137,8 @@ export class BandActivity {
         const count = `${shown < n ? `${shown} of ` : ''}${n} message${n === 1 ? '' : 's'}${shown < n ? ' shown' : ''}`;
         // A slot heard only in part (receiving started or stopped during it) can't decode fully.
         const partly = s.live && s.receivedSeconds != null && s.receivedSeconds < 13;
+        // A radio that transmitted in the slot didn't receive in it.
+        if (partly && this.sentIn(s.key)) return `${s.time} · ${n ? `${count} · ` : ''}you transmitted in this slot`;
         return `${s.time} · ${count}${partly ? ` · only ${s.receivedSeconds.toFixed(0)} s of this slot received` : ''}`;
     }
 

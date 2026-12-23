@@ -118,6 +118,9 @@ export class IqToUsbAudio {
         this.stage2 = new DecimatingFir(lowpassTaps(tapsFor(outputRate - 2 * 3000, mid), 3000, mid), 4);
         this.stage3 = new DecimatingFir(lowpassTaps(tapsFor(200, outputRate), HALF_WIDTH_HZ, outputRate), 1);
         this.outMixer = new Mixer(PASSBAND_CENTRE_HZ, outputRate);
+        const delay = (stage, rate) => (stage ? (stage.n - 1) / 2 / rate : 0);
+        /** How much later a signal is in the audio than in the IQ samples (ms). */
+        this.delayMs = 1000 * (delay(this.stage1, inputRate) + delay(this.stage2, mid) + delay(this.stage3, outputRate));
     }
 
     /**
@@ -130,6 +133,20 @@ export class IqToUsbAudio {
         for (let i = 0; i < n; i++) {
             re[i] = (iq[2 * i] - 127.5) / 127.5;
             im[i] = (iq[2 * i + 1] - 127.5) / 127.5;
+        }
+        return this.process(re, im);
+    }
+
+    /**
+     * @param {Int8Array} iq interleaved signed 8-bit I and Q, as a HackRF sends them
+     * @returns {Float32Array} audio at outputRate
+     */
+    processI8(iq) {
+        const n = iq.length >> 1;
+        const re = new Float64Array(n), im = new Float64Array(n);
+        for (let i = 0; i < n; i++) {
+            re[i] = iq[2 * i] / 128;
+            im[i] = iq[2 * i + 1] / 128;
         }
         return this.process(re, im);
     }

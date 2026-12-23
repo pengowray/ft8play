@@ -210,6 +210,11 @@ export class QsoController extends EventTarget {
         return this.sent.some((t) => t.slot === slot && t.text === decode.text && Math.abs(t.freqHz - decode.freqHz) < 100);
     }
 
+    /** Whether I transmitted in this slot. */
+    sentIn(slot) {
+        return this.sent.some((t) => t.slot === slot);
+    }
+
     /** Stop transmitting now, and turn transmitting off (like WSJT-X's Halt Tx). */
     halt() {
         // Before halting: while enabled, onTxDone books the message again.

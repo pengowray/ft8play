@@ -4,6 +4,7 @@
 
 import { TrusdxAudioSource } from '../../sources/trusdx_audio.js';
 import { RadioControl } from '../../radio/radio_control.js';
+import { disableInput } from '../dom.js';
 
 const TEXT = {
     help: 'Receives from a (tr)uSDX, sends transmit audio to it and controls the radio, all over one USB cable. Needs firmware 2.00u or later. When you press Start receiving, the browser asks which serial port to use.',
@@ -22,12 +23,7 @@ export class TrusdxInput {
         this.radio = radio;
         this.setState = setState;
         this.realSignals = !radio.fake;
-        if (!RadioControl.available && !radio.fake) {
-            const choice = document.querySelector('input[name="source"][value="trusdx"]');
-            choice.disabled = true;
-            choice.parentElement.title = TEXT.noSerial;
-            choice.parentElement.classList.add('unavailable');
-        }
+        if (!RadioControl.available && !radio.fake) disableInput(this.kind, TEXT.noSerial);
     }
 
     show() {}

@@ -349,6 +349,9 @@ button.halt { font-weight: 700; }
 .tx-test-note { margin: 0 0 10px; padding: 6px 8px; border-radius: 6px; background: var(--test-bg); font-size: 14px; }
 /* Under Enable transmit: sending now, when the next transmission is, or what is missing (a link).
    The same height for each, so that the buttons below don't move. */
+.tx-load { margin: 0 0 10px; font-size: 14px; }
+.tx-load label { display: flex; align-items: center; gap: 8px; min-height: 28px; }
+.tx-load .field-note { margin: 0; }
 .tx-status { display: flex; align-items: center; min-height: 28px; margin: 0 0 8px; font-size: 14px; font-variant-numeric: tabular-nums; }
 /* What to do before answering. Not an error, so not red. */
 .tx-blocker { font-size: 13px; }

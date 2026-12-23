@@ -58,6 +58,7 @@
                 <label><input type="radio" name="source" value="qmx"> QMX</label>
                 <label><input type="radio" name="source" value="trusdx"> (tr)uSDX</label>
                 <label><input type="radio" name="source" value="rtlsdr"> <span class="nowrap">RTL-SDR</span></label>
+                <label><input type="radio" name="source" value="hackrf"> HackRF</label>
                 <label><input type="radio" name="source" value="test" checked> Test signals</label>
                 <label><input type="radio" name="source" value="file"> Audio file</label>
             </div>
@@ -65,6 +66,7 @@
         <div class="rx-row rx-settings" id="rx-settings">
             <label class="field" id="input-device-field" hidden>Input device <select id="input-device"></select></label>
             <label class="field" id="rtl-gain-field" hidden>Gain <select id="rtl-gain"></select></label>
+            <label class="field" id="hackrf-gain-field" hidden>Gain <select id="hackrf-gain"></select></label>
             <span class="field" id="dial-field" hidden>
                 <label for="dial">Dial frequency</label> <select id="dial"></select>
                 <span id="dial-note" class="field-note"></span>
@@ -157,7 +159,7 @@
 
     <section class="qso" aria-labelledby="qso-heading">
         <h2 id="qso-heading">Transmit</h2>
-        <p id="tx-test-note" class="tx-test-note" hidden>Test mode: the radio is not keyed and no audio is played.</p>
+        <p id="tx-test-note" class="tx-test-note" hidden>Test mode: nothing is transmitted.</p>
         <p id="station-line" class="station-line" hidden>My station: <strong id="station-text"></strong> <button type="button" id="station-edit" class="icon" title="Edit My call and My grid. Both are saved in this browser."></button></p>
         <div id="station-form">
             <div class="station-fields">
@@ -168,6 +170,10 @@
             <p class="help station-help">My call and My grid are saved in this browser only.</p>
         </div>
         <p id="qso-state" class="qso-state">Not in a QSO</p>
+        <div id="tx-load-field" class="tx-load" hidden>
+            <label><input type="checkbox" id="tx-load" aria-describedby="tx-load-why"> <span id="tx-load-text"></span></label>
+            <p id="tx-load-why" class="field-note">The HackRF transmits harmonics, so an antenna needs a low-pass filter for the band.</p>
+        </div>
         <button type="button" id="tx-enable" class="tx-enable"><span id="tx-enable-text">Enable transmit</span><small id="tx-enable-to"></small></button>
         <p id="tx-status" class="tx-status" tabindex="-1"></p>
         <div class="qso-actions">
@@ -190,7 +196,8 @@
             <label title="Receives in the skipped slot to check whether the TX frequency is occupied.">After every 5 CQs, skip 1 and listen <input type="checkbox" id="cq-listen" checked></label>
             <label class="sub-option">Pause CQ if TX frequency is occupied <input type="checkbox" id="cq-pause"></label>
             <label id="tx-output-field">Audio output <select id="tx-output"><option value="">Default output</option></select></label>
-            <label>Output level <span class="tx-level"><input type="range" id="tx-level" min="0" max="1" step="0.05" value="0.5"> <output id="tx-level-value" for="tx-level"></output></span></label>
+            <label id="tx-gain-field" hidden>TX gain <span class="tx-level"><input type="range" id="tx-gain" min="0" max="47" step="1" value="0"> <output id="tx-gain-value" for="tx-gain"></output></span></label>
+            <label id="tx-level-field">Output level <span class="tx-level"><input type="range" id="tx-level" min="0" max="1" step="0.05" value="0.5"> <output id="tx-level-value" for="tx-level"></output></span></label>
         </div>
         </details>
         <p id="tx-help" class="help"></p>

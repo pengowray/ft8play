@@ -6,6 +6,7 @@ import { SoundCardSource } from '../../sources/sound_card.js';
 import { TestSignalSource } from '../../sources/test_signals.js';
 import { findQmxInputs } from '../../sources/qmx_audio.js';
 import { RadioControl } from '../../radio/radio_control.js';
+import { disableInput } from '../dom.js';
 
 const PORT_FILTERS = [{ usbVendorId: 0x0483 }]; // STMicroelectronics, the QMX's processor
 
@@ -31,12 +32,7 @@ export class QmxInput {
         this.radio = radio;
         this.setState = setState;
         this.realSignals = !radio.fake;
-        if (!RadioControl.available && !radio.fake) {
-            const choice = document.querySelector('input[name="source"][value="qmx"]');
-            choice.disabled = true;
-            choice.parentElement.title = TEXT.noSerial;
-            choice.parentElement.classList.add('unavailable');
-        }
+        if (!RadioControl.available && !radio.fake) disableInput(this.kind, TEXT.noSerial);
     }
 
     show() {}

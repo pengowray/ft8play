@@ -40,10 +40,19 @@ const BLOCKED = {
     grid: { field: 'my-grid', text: (action) => `Enter My grid, such as FN42, to ${action}` },
 };
 
-/** The text for what is missing, as a button that goes to the field; or null. */
+// Why the HackRF can't transmit yet (see HackRfOutput.blocker).
+const HACKRF_BLOCKED = {
+    stopped: { field: 'rx-toggle', text: () => 'Press Start receiving to transmit' },
+    load: { field: 'tx-load', text: () => 'Confirm the dummy load or filter to transmit' },
+    band: { field: 'dial', text: () => 'Choose a dial frequency in an amateur band to transmit' },
+    firmware: { field: null, text: () => 'To transmit, update the HackRF to firmware 2022.09.1 or later' },
+};
+
+/** The text for what is missing, as a button that goes to the field, if there is one; or null. */
 function blockerLink(blocker, action) {
     if (!blocker) return null;
-    const { field, text } = BLOCKED[blocker];
+    const { field, text } = BLOCKED[blocker] ?? HACKRF_BLOCKED[blocker];
+    if (!field) return document.createTextNode(text(action));
     const button = Object.assign(document.createElement('button'), { type: 'button', className: 'link', textContent: text(action) });
     button.addEventListener('click', () => $(field).focus()); // also scrolls to it
     return button;
@@ -69,7 +78,7 @@ export class TransmitPanel {
         this.setUpButtons();
         this.txRows = this.createTxRows();
         qso.addEventListener('change', () => this.render());
-        radio.addEventListener('change', () => { this.applyLevel(); this.syncOutput(); });
+        radio.addEventListener('change', () => { this.applyLevel(); this.syncOutput(); }); // syncOutput also shows the right settings
     }
 
     setUpSettings() {
@@ -85,12 +94,35 @@ export class TransmitPanel {
             // A QMX in Digi mode makes its own signal from the frequency of the audio. It ignores
             // audio below 80% of full level, and the level doesn't change its output power.
             transmitter.setLevel(radio.isQmx ? 1 : Number(level.value));
-            level.closest('label').hidden = radio.isQmx;
             $('tx-level-value').textContent = `${Math.round(transmitter.level * 100)}%`;
             this.renderSettingsSummary();
         };
         level.addEventListener('input', () => { this.applyLevel(); store.set('txLevel', level.value); });
         this.applyLevel();
+
+        const gain = $('tx-gain'); // of a HackRF
+        gain.value = store.get('hackrfTxGain', '0');
+        this.showGain = () => {
+            $('tx-gain-value').textContent = `${gain.value} dB`;
+            this.renderSettingsSummary();
+        };
+        gain.addEventListener('input', async () => {
+            store.set('hackrfTxGain', gain.value);
+            this.showGain();
+            const { hackrf } = this;
+            const source = hackrf?.source;
+            try {
+                await hackrf?.setGain(Number(gain.value));
+            } catch (err) {
+                if (hackrf.source === source) this.onError(`Could not set the HackRF's TX gain: ${err.message}`);
+            }
+        });
+        this.showGain();
+        $('tx-load').addEventListener('change', (e) => {
+            this.hackrf?.confirm(e.target.checked);
+            this.checkOutput();
+            this.render();
+        });
 
         $('tx-parity').value = store.get('txParity', 'even');
         $('tx-parity').addEventListener('change', (e) => {
@@ -132,6 +164,28 @@ export class TransmitPanel {
         transmitter.outputDeviceId = this.chosenOutput;
         this.fillOutputList();
         navigator.mediaDevices?.addEventListener?.('devicechange', () => this.fillOutputList());
+    }
+
+    /** The HackRF's transmit output, while the page transmits with one. */
+    get hackrf() {
+        const { output } = this.transmitter;
+        return output?.ptt ? output : null;
+    }
+
+    /** What has to be done before the page can transmit: see BLOCKED and HACKRF_BLOCKED. */
+    get blocker() {
+        return this.qso.blocker() ?? this.hackrf?.blocker ?? null;
+    }
+
+    /** Called when the output, its input or the band changes. Turns transmit off if the HackRF can't
+        transmit any more, such as after changing to a band that the filter isn't for. */
+    checkOutput() {
+        const { hackrf, qso } = this;
+        if (!hackrf) return;
+        hackrf.gainDb = Number($('tx-gain').value);
+        if (!hackrf.blocker || !(qso.enabled || qso.enabling || this.transmitter.current)) return;
+        this.halt();
+        if (hackrf.blocker === 'load') this.onError(`Transmit turned off: confirm that a dummy load or ${hackrf.band} filter is connected.`);
     }
 
     /** A QMX is connected by CAT, and this browser can choose the audio output. */
@@ -220,7 +274,7 @@ export class TransmitPanel {
                     return false;
                 }
             }
-            if (!this.testMode()) {
+            if (!this.testMode() && !this.hackrf) {
                 const { link } = this.radio;
                 try {
                     await this.radio.prepareTransmit();
@@ -255,7 +309,7 @@ export class TransmitPanel {
     /** The settings' values, for the line that opens them. */
     renderSettingsSummary() {
         $('tx-settings-summary').textContent = `${this.qso.txFreqHz} Hz${this.txOccupied ? ' (occupied)' : ''}, ${$('tx-parity').value} slots`;
-        $('tx-settings-level').textContent = `, level ${$('tx-level-value').textContent}`;
+        $('tx-settings-level').textContent = this.hackrf ? `, TX gain ${$('tx-gain-value').textContent}` : `, level ${$('tx-level-value').textContent}`;
         $('tx-settings-level').classList.toggle('no-room', !!this.txOccupied);
         const key = `${this.qso.txFreqHz} ${this.txEven}`;
         if (key !== this.txKey) { this.txKey = key; this.onTxChange?.(); }
@@ -349,8 +403,8 @@ export class TransmitPanel {
         $('tx-enable-to').textContent = !to ? '' : to === 'CQ' ? `Next message: CQ${onOccupied ? ` on ${qso.txFreqHz} Hz` : ''}` : `Next message to: ${to}`;
         enable.classList.toggle('on', qso.enabled);
         enable.setAttribute('aria-disabled', String(qso.enabled)); // not disabled, which would lose the focus
-        enable.disabled = !qso.enabled && (!!blocker || !qso.next);
-        enable.classList.toggle('primary', !qso.enabled && !!qso.next && !toAnswer && !onOccupied);
+        enable.disabled = !qso.enabled && (!!this.blocker || !qso.next);
+        enable.classList.toggle('primary', !enable.disabled && !qso.enabled && !toAnswer && !onOccupied);
         const drop = dropButton(qso);
         $('stop-qso').hidden = !drop;
         if (drop) {
@@ -377,9 +431,18 @@ export class TransmitPanel {
     renderHelp() {
         const usb = !!this.radio.stream && !this.testMode();
         const qmx = !this.testMode() && this.choosesQmxOutput && !!this.qmxOutputId && $('tx-output').value === this.qmxOutputId;
+        const { hackrf } = this;
         $('tx-test-note').hidden = !this.testMode();
-        $('tx-output-field').hidden = usb || qmx;
-        $('tx-help').textContent = usb ? 'Transmit audio goes to the (tr)uSDX over the USB cable. Transmitting needs an amateur radio licence.'
+        $('tx-output-field').hidden = usb || qmx || !!hackrf;
+        $('tx-level-field').hidden = this.radio.isQmx || !!hackrf;
+        $('tx-gain-field').hidden = !hackrf;
+        $('tx-load-field').hidden = !hackrf?.band;
+        if (hackrf?.band) {
+            $('tx-load').checked = !hackrf.blocker;
+            $('tx-load-text').textContent = `Dummy load or ${hackrf.band} filter connected`;
+        }
+        $('tx-help').textContent = hackrf ? 'Transmits from the HackRF\'s antenna socket. Transmitting needs an amateur radio licence.'
+            : usb ? 'Transmit audio goes to the (tr)uSDX over the USB cable. Transmitting needs an amateur radio licence.'
             : qmx ? 'Transmit audio goes to the QMX over the USB cable. Set the QMX\'s volume to 100% in the computer\'s sound settings: the QMX does not transmit if the audio level is below 80%. Transmitting needs an amateur radio licence.' : this.testMode()
             ? `The simulated station ${PARTNER.call} receives your messages, calls CQ, and answers your CQ.`
             : `Audio output: ${$('tx-output').selectedOptions[0]?.textContent}. PTT: ${this.radio.pttDescription}. Transmitting needs an amateur radio licence.`;
@@ -404,7 +467,7 @@ export class TransmitPanel {
         this.banner.render({ sending, occupied: this.txOccupied, occupant: this.txOccupant });
 
         // Why nothing is sent, or how to stop.
-        const blocker = qso.enabled ? null : qso.blocker();
+        const blocker = qso.enabled ? null : this.blocker;
         const setClear = qso.cqPaused && this.txOccupied && !$('tx-find').disabled;
         if (qso.enabled || performance.now() > this.resultUntil) this.result = null;
         const status = blocker ? `missing ${blocker}`

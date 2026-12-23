@@ -3,7 +3,7 @@
 
 import { RtlSdrSource } from '../../sources/rtlsdr.js';
 import { FakeRtlProvider } from '../../sources/fake_rtlsdr.js';
-import { $, store } from '../dom.js';
+import { $, disableInput, store } from '../dom.js';
 
 const HELP = 'Receives from an RTL-SDR USB stick connected to an antenna, in upper sideband on the chosen FT8 frequency. HF works on an RTL-SDR Blog V3 or V4 (other sticks need a direct-sampling modification). Works in Chrome and Edge on a computer, and in Chrome on Android. When you press Start receiving, the browser asks which USB device to use.';
 const GAINS = ['auto', 0, 10, 20, 30, 40, 49];
@@ -25,12 +25,7 @@ export class RtlSdrInput {
         this.gainSelect = $('rtl-gain');
         const { gainSelect } = this;
 
-        if (!navigator.usb && !fake) {
-            const rtl = document.querySelector('input[name="source"][value="rtlsdr"]');
-            rtl.disabled = true;
-            rtl.parentElement.title = 'This browser has no WebUSB. Use Chrome or Edge on a computer, or Chrome on Android.';
-            rtl.parentElement.classList.add('unavailable');
-        }
+        if (!navigator.usb && !fake) disableInput(this.kind, 'This browser has no WebUSB. Use Chrome or Edge on a computer, or Chrome on Android.');
 
         // Follow the dial, whether the user or the radio (CAT) changed it.
         dial.addEventListener('change', async (e) => {
