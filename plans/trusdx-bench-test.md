@@ -60,7 +60,8 @@ The RTL-SDR was about 2 m from the radio, with a short wire as its antenna. It c
 - Receive works.
 - A first try at transmitting was with **Test signals** chosen as the input, so the radio was not keyed. The simulated station's answer was mistaken for a real one.
 - With **(tr)uSDX** chosen, the page called CQ twice in a row. The RTL-SDR received both at the 11th harmonic, and both decoded as "CQ VK3PGO QF22". The second started 0.51 s after the start of the slot. The first was already in progress when the recording started, so its time was not measured.
-- Not tested in the browser: Halt TX and Escape during a transmission, 10 CQs in a row, and part 3 (closing the tab or the browser, unplugging the cable).
+- **Halt TX** pressed during a later CQ: the signal ended 2.9 s after it started, and the radio did not transmit again in the next 7 s.
+- Not tested in the browser: Escape during a transmission, 10 CQs in a row, and part 3 (closing the tab or the browser, unplugging the cable).
 
 ## Part 1: receive (antenna connected)
 
