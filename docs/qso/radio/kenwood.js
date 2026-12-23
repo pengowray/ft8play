@@ -6,9 +6,17 @@
 
 export const MODE = { LSB: 1, USB: 2, CW: 3, FSK: 6 };
 
-// Time without a CAT command after which a transmitting QMX goes back to receive. Longer than an
-// FT8 message (12.6 s), because the page sends no commands during one.
-const QMX_TIMEOUT_S = 20;
+// Settings the page changes on a QMX while connected. The QMX doesn't save them when switched off.
+const QMX_SETTINGS = [
+    // VOX off: the page keys the QMX with commands, and the manual says not to use VOX with the timeout.
+    'Q30;',
+    // CAT timeout: without a CAT command for 20 s, a transmitting QMX goes back to receive, for
+    // example after its cable is unplugged. Longer than an FT8 message (12.6 s), because the page
+    // sends no commands during one.
+    'QC20;', 'QB1;',
+    // IQ mode off. With it on, the QMX sends raw I and Q samples to the computer, not received audio.
+    'Q90;',
+];
 
 export class KenwoodRadio {
     /** @param {import('./serial_link.js').SerialLink} link */
@@ -18,6 +26,7 @@ export class KenwoodRadio {
         this.frequency = null;
         this.mode = null;
         this.transmitting = false;
+        this.changedSettings = []; // commands that set a QMX's settings back to their earlier values
         this.otherVfo = false; // on VFO B or in split, so it transmits on another frequency than VFO A
     }
 
@@ -35,12 +44,26 @@ export class KenwoodRadio {
         this.model = id === 'ID020;' ? 'Kenwood TS-480 compatible' : id.slice(2, -1);
         if (await this.isQmx()) {
             this.model = 'QRP Labs QMX';
-            // If the cable is unplugged during a transmission, the QMX goes back to receive by
-            // itself. Until it is switched off, not saved in the radio.
-            await this.link.send(`QC${QMX_TIMEOUT_S};QB1;`);
+            await this.changeQmxSettings();
         }
         await this.readStatus();
         return this.model;
+    }
+
+    async changeQmxSettings() {
+        for (const wanted of QMX_SETTINGS) {
+            const name = wanted.slice(0, 2);
+            const before = await this.link.request(`${name};`, { timeoutMs: 400 }).catch(() => '');
+            if (Number(before.slice(2, -1)) === Number(wanted.slice(2, -1)) && before.startsWith(name)) continue;
+            if (new RegExp(`^${name}\\d+;$`).test(before)) this.changedSettings.push(before);
+            await this.link.send(wanted);
+        }
+    }
+
+    /** Sets the QMX's settings back, for other programs. Call it when the radio is receiving. */
+    async restoreSettings() {
+        const commands = this.changedSettings.splice(0).join('');
+        if (commands) await this.link.send(commands);
     }
 
     async isQmx() {

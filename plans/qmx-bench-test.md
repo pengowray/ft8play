@@ -47,13 +47,34 @@ Tests of the [QSO page](https://ft8play.pengowray.com/qso/) with a QRP Labs QMX 
 - Chrome's microphone prompt lets the user choose an input, and it did not start on the QMX. The page only uses that prompt to get permission, then opens the input named QMX itself, so another choice should also work. Not tested: the user chose the QMX.
 - After an update, Chrome ran the new page with an old copy of one script (GitHub Pages lets browsers keep files for 10 minutes). Reload with Ctrl+Shift+R before testing a new version.
 
+### Second QMX
+
+2026-12-23, second QMX (20 m to 10 m), firmware 1_00_026, dummy load, same computer and browser. Supply voltage not recorded. The page was the version before the changes below, and a script sent the setting commands.
+
+| Setting | First QMX | Second QMX as found | The page now sets |
+|---|---|---|---|
+| Split | off | on | off |
+| VOX (`Q3`) | off | on | off |
+| CAT timeout (`QB`, `QC`) | on, 120 s | off, 120 s | on, 20 s |
+| IQ mode (`Q9`) | not read | on | off |
+
+- With IQ mode on, the page received raw I and Q samples 24 kHz wide, which it can't decode. After `Q90;` the audio was the same on both channels, with a filter of about 3.2 kHz.
+- On Disconnect, the page sets the last three settings back to what they were.
+
+| Test | Result |
+|---|---|
+| Full CQ on 14.074 MHz (VOX, timeout and IQ mode on) | **Failed.** The page and its commands ran normally, but the RTL-SDR, on the 3rd harmonic, received a steady tone at 1,740 Hz until 3.4 s into the slot, then about 1,580 Hz for 0.1 s, then nothing |
+| Full CQ on 28.074 MHz (VOX and timeout on, IQ mode off) | **Failed** in the same way: 2,102 Hz until 3.45 s, 1,577 Hz until 3.57 s, then nothing |
+
+The cause is not known. The manual says to turn the CAT timeout off when using VOX, and both were on in these tests, because the timeout had just been turned on. Next: repeat with VOX off, then with the timeout off too.
+
 ### Still to test
 
 - After unplugging during a transmission: whether the QMX stays in transmit, and for how long. Its 120 s CAT timeout should end it.
 - Starting to receive with another input chosen in Chrome's microphone prompt.
 - Whether the QMX's 120 s CAT timeout works, and whether reading the frequency every 2 s holds it off.
 - Receiving with an antenna.
-- The second QMX, and a QSO between the two.
+- A full CQ from the second QMX, and a QSO between the two.
 
 ## Firmware
 

@@ -42,10 +42,29 @@ test('VFO B or split: shows the frequency in use, and refuses to transmit', asyn
     assert.equal(port.tx, false);
 });
 
-test('a QMX is told to stop transmitting by itself if commands stop, after longer than one message', async () => {
+test('while connected, a QMX stops transmitting by itself if commands stop, and VOX and IQ mode are off', async () => {
+    const before = { Q3: '1', QB: '0', QC: '120', Q9: '1' };
+    const { port, radio } = await connected({ settings: { ...before } });
+    assert.deepEqual(port.settings, { Q3: '0', QB: '1', QC: '20', Q9: '0' });
+    await radio.ptt(true);
+    await radio.disconnect();
+    assert.deepEqual(port.settings, before);
+    assert.ok(port.log.lastIndexOf('RX;') < port.log.indexOf('QB0;'), 'the timeout is turned off after the radio stops transmitting');
+
+    const same = await connected({ settings: { Q3: '0', QB: '1', QC: '20', Q9: '0' } });
+    await same.radio.disconnect();
+    assert.ok(!same.port.log.some((c) => /^Q.\d/.test(c)), 'nothing is set if the settings are right already');
+});
+
+test('enabling transmit switches a radio in split to VFO A, on the same dial frequency', async () => {
     const { port, radio } = await connected();
-    assert.equal(port.timeoutOn, true);
-    assert.ok(port.timeoutS > 14 && port.timeoutS <= 30);
+    port.split = true;
+    await radio.prepareTransmit(); // no refresh() since the change
+    assert.equal(port.split, false);
+    await radio.ptt(true);
+    port.vfoB = true;
+    await radio.prepareTransmit();
+    assert.equal(port.vfoB, true, 'nothing is sent during a transmission');
     await radio.disconnect();
 });
 

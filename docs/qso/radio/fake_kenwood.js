@@ -11,6 +11,7 @@ export class FakeKenwoodPort {
         this.tx = false;
         this.vfoB = false;
         this.split = false;
+        this.settings = { Q3: '1', QB: '0', QC: '120', Q9: '1' }; // VOX, CAT timeout on, its seconds, IQ mode
         this.log = [];          // commands received, in order
         this.signals = {};
         const encoder = new TextEncoder();
@@ -46,8 +47,10 @@ export class FakeKenwoodPort {
                 if (arg) { this.frequency = Number(arg); return null; }
                 return `FA${String(this.frequency).padStart(11, '0')};`;
             case 'FR': if (arg === '0') this.vfoB = this.split = false; return null;
-            case 'QB': if (arg) this.timeoutOn = arg === '1'; return null;
-            case 'QC': if (arg) this.timeoutS = Number(arg); return null;
+            case 'Q3': case 'QB': case 'QC': case 'Q9':
+                if (this.model !== 'QMX') return '?;';
+                if (arg) { this.settings[name] = arg; return null; }
+                return `${name}${this.settings[name]};`;
             case 'MD':
                 if (arg) { this.mode = Number(arg); return null; }
                 return `MD${this.mode};`;

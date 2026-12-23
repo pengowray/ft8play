@@ -25,7 +25,7 @@ const TEXT = {
     lostInTx: 'Check the radio now: it may still be transmitting, because its USB connection was lost during a transmission. If it is transmitting, turn it off. Then plug the cable in and connect again.',
     noAnswer: 'The (tr)uSDX did not answer or sent no audio. Check that you chose the right serial port and that the radio has firmware 2.00u or later.',
     silent: 'Turn the (tr)uSDX off and on now: it may be stuck transmitting. The radio stopped sending audio, and restarting the audio failed.',
-    otherVfo: 'the radio is on VFO B or in split. Choose a dial frequency on this page, or switch the radio to VFO A, then enable transmit again.',
+    otherVfo: 'the radio is on VFO B or in split. Press Enable transmit again to switch it to VFO A.',
     txRejected: 'Transmission stopped: the (tr)uSDX rejected the transmit audio. Try again, and if the error repeats, turn the radio off and on.',
 };
 
@@ -158,10 +158,11 @@ export class RadioControl extends EventTarget {
     }
 
     async disconnect(keepError = false) {
-        const { link, stream } = this;
+        const { link, stream, radio } = this;
         if (stream) await stream.stop().catch(() => {});
         else if (this.pttOn) await this.ptt(false).catch(() => {});
         else if (this.radio) link.send('RX;').catch(() => {}); // an earlier RX; may have failed. close() sends it
+        radio?.restoreSettings().catch(() => {}); // after RX;
         this.forget();
         if (!keepError) this.error = '';
         await link?.close().catch(() => {});
@@ -208,6 +209,14 @@ export class RadioControl extends EventTarget {
         if (!this.radio || this.pttOn) return;
         // With an audio stream on the same port, the shorter command.
         try { await (this.stream ? this.radio.getFrequency() : this.radio.readStatus()); this.changed(); } catch { /* try again next time */ }
+    }
+
+    /** Call this before transmit is enabled: switches the radio to VFO A if it was changed at the radio. */
+    async prepareTransmit() {
+        if (!this.radio || this.stream || this.connecting || this.pttOn) return;
+        await this.radio.readStatus();
+        await this.radio.useVfoA();
+        this.changed();
     }
 
     /** Keys or unkeys the transmitter. Throws if the radio can't be reached. */

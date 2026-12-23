@@ -220,6 +220,14 @@ export class TransmitPanel {
                     return;
                 }
             }
+            if (!this.testMode()) {
+                try {
+                    await this.radio.prepareTransmit();
+                } catch (err) {
+                    this.onError(`Radio: ${err.message}. Transmit not enabled.`);
+                    return;
+                }
+            }
             qso.setEnabled(true);
         });
         $('call-cq').addEventListener('click', () => qso.callCq({ even: $('tx-parity').value === 'even' }));
