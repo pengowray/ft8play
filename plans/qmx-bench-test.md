@@ -135,3 +135,30 @@ An FT8 signal of "CQ VK3PGO QF22", made on the computer, was sent with `hackrf_t
 The newest stable version was 1_04_010 (2026-09-14) on that day. The [release list](https://qrp-labs.com/qmx.html) says that 1_04_002 does a factory reset when it is installed. It does not say whether going straight from 1_00_027 to 1_04_010 does one too. Before updating, copy the `EEPROM` file from the QMX's update drive, and write down the band version and the settings.
 
 `TA` (sets the transmitted tone over CAT, without audio) needs 1_02_004 or later.
+
+## HackRF on the page: receiving (2026-12-23)
+
+HackRF One with a PortaPack (firmware n_260903, USB API 1.13), dummy load on its antenna socket, page open in Chrome on the laptop. Nothing was transmitted.
+
+| Check | Result |
+|---|---|
+| Audio sample rate over 25 s | 12,000.5 samples/s, no gaps |
+| CPU for converting 2.4 Msps to audio | 8% of one core |
+| Retuning 20 m, 40 m, 10 m, 20 m | No errors; tuned 8 kHz above the dial each time |
+| Stop and start again, 4 times | Receiving again after 21 ms each time; the browser doesn't ask for the device again |
+| Cancelling USB transfers by releasing the interface | Works in Chrome on Linux |
+
+Noise in the audio and peak input level by receive gain:
+
+| Gain (dB) | Noise in the audio (dB) | Input level (dBFS) |
+|---|---|---|
+| 0 | -79.6 | -30 |
+| 20 | -81.5 | -30 |
+| 40 | -80.0 | -28 |
+| 60 | -66.6 | -21 |
+| 80 | -46.8 | -5 |
+| 100 | -31.1 | 0 (overloaded) |
+
+Up to 40 dB the noise doesn't change, so it comes from the HackRF's sampling and would hide weak signals. The page's default gain is now 60 dB.
+
+Not tested yet: decoding a real signal with the HackRF as the page's receiver, and transmitting from the page with the HackRF.
