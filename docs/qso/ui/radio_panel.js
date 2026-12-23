@@ -48,7 +48,7 @@ export class RadioPanel {
 
     render() {
         const { radio } = this;
-        // The (tr)uSDX audio input connects the radio itself.
+        // The QMX and (tr)uSDX inputs connect the radio themselves.
         if ((radio.link || radio.connecting) && this.method.value !== radio.method) {
             this.method.value = radio.method;
             store.set('radioMethod', radio.method);
@@ -70,7 +70,8 @@ export class RadioPanel {
         let help = '';
         if (!RadioControl.available && !radio.fake && usesPort) help = 'This browser has no Web Serial. Use Chrome or Edge on a computer, or Chrome 148 or later on Android.';
         else if (method === 'vox') help = 'The page plays the transmit audio, and the radio\'s VOX must switch it to transmit. With a QMX, use Digi mode, turn on VOX in its menu, and set Output level to 100%: a QMX ignores audio below 80%.';
-        else if (method === 'cat') help = 'Choose the radio\'s serial port. A QMX has up to three serial ports; choose the first. The page sets the radio to Digi mode (QMX) or upper sideband (other radios) and switches it between transmit and receive with the TX; and RX; commands. To change the radio\'s frequency, use the Dial frequency list at the top of the page.';
+        else if (method === 'cat') help = radio.isQmx ? 'The page sets the QMX to Digi mode, sets its frequency and switches it between transmit and receive, over the same USB cable as the audio. After you press Stop receiving, the radio stays connected until you press Disconnect.'
+            : 'For radios that use Kenwood TS-480 commands. The page sets the radio to upper sideband, sets its frequency from the Dial frequency list and switches it between transmit and receive. For a QMX, choose QMX under Receive from instead: that also sets up the QMX\'s audio.';
         else if (method === 'trusdx') help = 'Tunes the (tr)uSDX, sets it to upper sideband and switches it between transmit and receive, over the same USB cable as the audio. The radio stays connected after you press Stop receiving, and its speaker stays off until you press Disconnect.';
         else help = `Keys PTT by turning on the serial port's ${method.toUpperCase()} line while transmitting.`;
         $('radio-help').textContent = help;

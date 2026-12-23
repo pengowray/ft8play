@@ -26,11 +26,12 @@ Tests of the [QSO page](https://ft8play.pengowray.com/qso/) with a QRP Labs QMX 
 
 - The received frequency was 7,075,550 Hz, 50 Hz above the intended one. The RTL-SDR's own error is not known, so this does not say how accurate the QMX is.
 - Audio must be at full level: the QMX transmits nothing below 80% of full level in Digi mode (`Q426214;` is 80% of 32,768). The page's default of 50% would have keyed the radio without a signal. The page now uses 100% with a QMX.
+- The computer's own volume for the QMX counts too. It was 40% (-24 dB) on this computer, which would have stopped the page from transmitting a signal. The script was not affected, because it bypassed that volume. The page can't read the volume, so its help text says to set it to 100%.
 - Not measured: output power, signal quality on 40 m.
 
 ### Still to test
 
-- The page in Chrome with a QMX: connect, choose the audio output, call CQ, Halt TX, Escape, close the tab, unplug the cable.
+- The page in Chrome with a QMX: choose QMX under Receive from, press Start receiving, call CQ, Halt TX, Escape, close the tab, unplug the cable.
 - Whether the QMX's 120 s CAT timeout works, and whether reading the frequency every 2 s holds it off.
 - Receiving with an antenna.
 - The second QMX, and a QSO between the two.

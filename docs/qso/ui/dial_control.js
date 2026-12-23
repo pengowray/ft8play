@@ -30,17 +30,18 @@ export class DialControl {
         dial.addEventListener('change', () => this.render(this.kind));
     }
 
-    /** @param {string} kind the chosen input: 'soundcard', 'trusdx', 'rtlsdr', 'test' or 'file' */
+    /** @param {string} kind the chosen input: 'soundcard', 'qmx', 'trusdx', 'rtlsdr', 'test' or 'file' */
     render(kind) {
         this.kind = kind;
         const cat = this.cat();
         const rtl = kind === 'rtlsdr';
-        this.field.hidden = !(rtl || kind === 'soundcard' || kind === 'trusdx' || cat);
+        const ownCat = kind === 'qmx' || kind === 'trusdx'; // Start receiving connects radio control
+        this.field.hidden = !(rtl || kind === 'soundcard' || ownCat || cat);
         if (this.field.hidden) return;
 
-        // The (tr)uSDX's own frequency is used, so there is nothing to choose until it connects.
+        // The radio's own frequency is used, so there is nothing to choose until it connects.
         // The list is shown anyway, so that Start receiving doesn't move when it appears.
-        const waiting = kind === 'trusdx' && !cat;
+        const waiting = ownCat && !cat;
         this.select.disabled = waiting;
         if (waiting) {
             this.select.replaceChildren(new Option(TEXT.notConnected, ''));

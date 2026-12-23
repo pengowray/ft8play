@@ -75,8 +75,11 @@ export class RadioControl extends EventTarget {
         return `the serial port's ${this.method.toUpperCase()} line`;
     }
 
-    /** Must be called from a click: the browser shows its list of serial ports. */
-    async connect(method, { baudRate = 115200, digitalMode = true } = {}) {
+    /**
+     * Must be called from a click: the browser shows its list of serial ports.
+     * portFilters: lists only these ports (see navigator.serial.requestPort).
+     */
+    async connect(method, { baudRate = 115200, portFilters = [] } = {}) {
         if (this.connecting) throw new Error('The radio is still connecting.');
         await this.disconnect();
         this.method = method;
@@ -85,7 +88,7 @@ export class RadioControl extends EventTarget {
         this.connecting = true;
         this.changed();
         try {
-            this.port = await this.openPort(method, baudRate);
+            this.port = await this.openPort(method, baudRate, portFilters);
             const link = this.link = new SerialLink(this.port);
             link.onLost = () => { if (this.link === link && !this.connecting) this.lost(TEXT.lost); };
             if (method === 'cat') {
@@ -93,8 +96,7 @@ export class RadioControl extends EventTarget {
                 // The radio may still be transmitting after a crash or a lost connection. The first
                 // ';' ends a command that was cut off.
                 await Promise.all([link.send(';RX;'), this.radio.connect()]);
-                // A QMX transmits clean FSK from USB audio in its Digi (FSK) mode.
-                if (digitalMode) await this.radio.setMode(this.isQmx ? MODE.FSK : MODE.USB);
+                await this.setDigitalMode();
             } else if (method === 'trusdx') {
                 await this.connectTrusdx(link);
             } else {
@@ -110,10 +112,10 @@ export class RadioControl extends EventTarget {
         }
     }
 
-    async openPort(method, baudRate) {
+    async openPort(method, baudRate, filters) {
         const trusdx = method === 'trusdx';
         if (this.fake) return trusdx ? new FakeTrusdxPort({ clock: this.clock }) : new FakeKenwoodPort();
-        const port = await navigator.serial.requestPort();
+        const port = await navigator.serial.requestPort({ filters });
         try {
             await port.open(trusdx ? PORT_OPTIONS : { baudRate });
         } catch (err) {
@@ -140,6 +142,11 @@ export class RadioControl extends EventTarget {
         } catch (err) {
             throw new Error(TEXT.noAnswer, { cause: err });
         }
+    }
+
+    /** Sets the mode for FT8. A QMX transmits clean FSK from USB audio in its Digi (FSK) mode. */
+    async setDigitalMode() {
+        await this.radio.setMode(this.isQmx ? MODE.FSK : MODE.USB);
     }
 
     async disconnect(keepError = false) {

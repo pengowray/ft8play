@@ -1,4 +1,4 @@
-// Receive panel: chooses where audio comes from (sound card, (tr)uSDX, RTL-SDR, test
+// Receive panel: chooses where audio comes from (sound card, QMX, (tr)uSDX, RTL-SDR, test
 // signals or an audio file), starts and stops it, and shows the receive status line and input level.
 // The status line also shows errors from the other panels (see showError).
 //
@@ -10,6 +10,7 @@
 // Events: 'change' when a source starts or stops.
 
 import { SoundCardInput } from './inputs/sound_card_input.js';
+import { QmxInput } from './inputs/qmx_input.js';
 import { TrusdxInput } from './inputs/trusdx_input.js';
 import { RtlSdrInput } from './inputs/rtlsdr_input.js';
 import { TestSignalsInput } from './inputs/test_input.js';
@@ -28,6 +29,7 @@ export class ReceivePanel extends EventTarget {
         super();
         const cat = () => !!radio.radio; // radio control reads and sets the radio's frequency
         this.fakeRtl = fakeRtl;
+        this.radio = radio;
         this.clock = clock;
         this.pipeline = pipeline;
         this.source = null;       // running live source
@@ -43,6 +45,7 @@ export class ReceivePanel extends EventTarget {
                 cat,
                 restart: async () => { if (this.kind === 'soundcard') { await this.stop(); await this.start(); } },
             }),
+            qmx: new QmxInput({ radio, setState: (text) => this.setState(text) }),
             trusdx: new TrusdxInput({ radio, setState: (text) => this.setState(text) }),
             rtlsdr: new RtlSdrInput({ dial, fake: fakeRtl, running: running('rtlsdr') }),
             test: new TestSignalsInput(),
@@ -66,11 +69,11 @@ export class ReceivePanel extends EventTarget {
         });
     }
 
-    /** True while Test signals or a simulated RTL-SDR is chosen, also before receiving starts: nothing
+    /** True while Test signals, or a simulated RTL-SDR or QMX, is chosen, also before receiving starts: nothing
         is really transmitted. */
     get testMode() {
         const kind = this.kind ?? this.selectedKind;
-        return kind === 'test' || (kind === 'rtlsdr' && this.fakeRtl);
+        return kind === 'test' || (kind === 'rtlsdr' && this.fakeRtl) || (kind === 'qmx' && this.radio.fake);
     }
 
     /** True when decodes come from real signals, which can be used to correct the clock. */

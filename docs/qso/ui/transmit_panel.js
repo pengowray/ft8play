@@ -6,6 +6,7 @@ import { SOUND_CARD } from '../tx.js';
 import { STATE } from '../sequencer.js';
 import { TX_FREQ_MIN_HZ, TX_FREQ_MAX_HZ } from '../tx_freq.js';
 import { PARTNER } from '../sources/test_signals.js';
+import { findQmxs } from '../sources/qmx_audio.js';
 import { senderOf } from '../../ft8_parts.js';
 import { $, store } from './dom.js';
 import { TxBanner } from './tx_banner.js';
@@ -68,7 +69,7 @@ export class TransmitPanel {
         this.setUpButtons();
         this.txRows = this.createTxRows();
         qso.addEventListener('change', () => this.render());
-        radio.addEventListener('change', () => { this.applyLevel(); this.chooseQmxOutput(); this.renderHelp(); });
+        radio.addEventListener('change', () => { this.applyLevel(); this.syncOutput(); });
     }
 
     setUpSettings() {
@@ -117,48 +118,53 @@ export class TransmitPanel {
         });
 
         $('tx-output').addEventListener('change', (e) => {
-            this.qmxOutput = false;
-            store.set('txOutput', e.target.value);
-            this.useOutput();
+            if (this.choosesQmxOutput) {
+                this.qmxChoice = e.target.value;
+            } else {
+                this.chosenOutput = e.target.value;
+                store.set('txOutput', this.chosenOutput);
+            }
+            this.syncOutput();
         });
-        transmitter.outputDeviceId = store.get('txOutput');
+        this.chosenOutput = store.get('txOutput') ?? '';
+        this.qmxChoice = '';     // chosen from the list while a QMX is connected
+        this.qmxOutputId = null; // the QMX's sound card, if exactly one is listed
+        transmitter.outputDeviceId = this.chosenOutput;
         this.fillOutputList();
         navigator.mediaDevices?.addEventListener?.('devicechange', () => this.fillOutputList());
     }
 
-    /** Uses the output shown in the list. */
-    async useOutput() {
-        const select = $('tx-output');
-        this.renderHelp();
-        try {
-            await this.transmitter.setOutputDevice(select.value);
-        } catch (err) {
-            this.onError(`Could not use audio output "${select.selectedOptions[0]?.textContent}": ${err.message}`);
-        }
-    }
-
-    /** Whether the user has to choose the QMX's sound card as the output. Not in browsers that can't choose one. */
-    get needsQmxOutput() {
-        return this.radio.isQmx && !this.radio.fake && !$('tx-output').disabled && !$('tx-output').value;
+    /** A QMX is connected by CAT, and this browser can choose the audio output. */
+    get choosesQmxOutput() {
+        return this.radio.isQmx && !this.radio.fake && !$('tx-output').disabled;
     }
 
     /**
-     * While a QMX is connected by CAT and no output is chosen, uses the QMX's sound card if it is
-     * listed. This isn't saved: another radio goes back to the default output.
+     * Uses the audio output the user chose or, while a QMX is connected, the QMX's sound card.
+     * If the page can't tell which output that is, the user chooses it from the list. A choice made
+     * for a QMX is not saved, so another radio goes back to the user's saved output.
+     * Transmit is turned off when the output changes, or isn't known: the page would otherwise key
+     * the radio and play FT8 through the computer's speakers.
      */
-    chooseQmxOutput() {
+    async syncOutput() {
+        const { transmitter, qso } = this;
         const select = $('tx-output');
-        if (this.needsQmxOutput) {
-            // Windows also lists "Communications - (device)", which can become another device later.
-            const option = [...select.options].find((o) => o.value && o.value !== 'communications' && /\bQMX\b/i.test(o.text));
-            if (!option) return;
-            select.value = option.value;
-            this.qmxOutput = true;
-        } else if (this.qmxOutput && !this.radio.isQmx) {
-            select.value = '';
-            this.qmxOutput = false;
-        } else return;
-        this.useOutput();
+        const listed = (id) => [...select.options].some((o) => o.value === id);
+        const qmx = this.choosesQmxOutput;
+        const id = !qmx ? this.chosenOutput : (listed(this.qmxChoice) && this.qmxChoice) || this.qmxOutputId || '';
+        select.value = id;
+        this.renderHelp();
+        const changed = id !== transmitter.outputDeviceId;
+        if (transmitter.output === SOUND_CARD && (qso.enabled || transmitter.current) && (changed || (qmx && !id))) {
+            this.halt();
+            this.onError(qmx && !id ? 'Transmit turned off: the page could not find the QMX\'s audio output.' : 'Transmit turned off: the audio output changed.');
+        }
+        if (!changed) return;
+        try {
+            await transmitter.setOutputDevice(id);
+        } catch (err) {
+            this.onError(`Could not use audio output "${select.selectedOptions[0]?.textContent}": ${err.message}`);
+        }
     }
 
     /** Sets my transmit audio frequency, from the field or a click in the waterfall. */
@@ -184,14 +190,16 @@ export class TransmitPanel {
 
     async fillOutputList() {
         if (!navigator.mediaDevices?.enumerateDevices) return;
-        const outputs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'audiooutput' && d.deviceId && d.deviceId !== 'default');
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        const qmxs = findQmxs(devices, 'audiooutput');
+        this.qmxOutputId = qmxs.length === 1 ? qmxs[0].deviceId : null;
+        const outputs = devices.filter(d => d.kind === 'audiooutput' && d.deviceId && d.deviceId !== 'default');
         const select = $('tx-output');
-        const saved = this.transmitter.outputDeviceId;
-        select.replaceChildren(new Option('Default output', ''), ...outputs.map((d, i) => new Option(d.label || `Output ${i + 1}`, d.deviceId, false, d.deviceId === saved)));
-        if (saved && !outputs.some((d) => d.deviceId === saved)) select.add(new Option('Saved output (not found)', saved, false, true));
+        const saved = this.chosenOutput;
+        select.replaceChildren(new Option('Default output', ''), ...outputs.map((d, i) => new Option(d.label || `Output ${i + 1}`, d.deviceId)));
+        if (saved && !outputs.some((d) => d.deviceId === saved)) select.add(new Option('Saved output (not found)', saved));
         if (!('setSinkId' in AudioContext.prototype)) select.disabled = true;
-        this.chooseQmxOutput();
-        this.renderHelp(); // it names the output
+        this.syncOutput();
     }
 
     setUpButtons() {
@@ -199,8 +207,8 @@ export class TransmitPanel {
         $('tx-enable').addEventListener('click', async () => {
             if (qso.enabled) return; // "Transmit enabled" is a state; Halt TX turns it off
             if (transmitter.output === SOUND_CARD) {
-                if (this.needsQmxOutput) {
-                    this.onError('Transmit not enabled: choose the QMX in the Audio output list in the transmit settings. If it is not listed, start receiving from its sound card first.');
+                if (this.choosesQmxOutput && !$('tx-output').value) {
+                    this.onError('Transmit not enabled: the page could not find the QMX\'s audio output. Choose QMX under Receive from and press Start receiving, or choose the QMX in the Audio output list in the transmit settings.');
                     $('tx-output').closest('details').open = true;
                     $('tx-output').focus();
                     return;
@@ -358,9 +366,11 @@ export class TransmitPanel {
 
     renderHelp() {
         const usb = !!this.radio.stream && !this.testMode();
+        const qmx = !this.testMode() && this.choosesQmxOutput && !!this.qmxOutputId && $('tx-output').value === this.qmxOutputId;
         $('tx-test-note').hidden = !this.testMode();
-        $('tx-output-field').hidden = usb;
-        $('tx-help').textContent = usb ? 'Transmit audio goes to the (tr)uSDX over the USB cable. Transmitting needs an amateur radio licence.' : this.testMode()
+        $('tx-output-field').hidden = usb || qmx;
+        $('tx-help').textContent = usb ? 'Transmit audio goes to the (tr)uSDX over the USB cable. Transmitting needs an amateur radio licence.'
+            : qmx ? 'Transmit audio goes to the QMX over the USB cable. Set the QMX\'s volume to 100% in the computer\'s sound settings: the QMX does not transmit if the audio level is below 80%. Transmitting needs an amateur radio licence.' : this.testMode()
             ? `The simulated station ${PARTNER.call} receives your messages, calls CQ, and answers your CQ.`
             : `Audio output: ${$('tx-output').selectedOptions[0]?.textContent}. PTT: ${this.radio.pttDescription}. Transmitting needs an amateur radio licence.`;
     }

@@ -55,6 +55,7 @@
             <span class="source-label" id="source-label">Receive from</span>
             <div class="source" role="radiogroup" aria-labelledby="source-label">
                 <label><input type="radio" name="source" value="soundcard"> Sound card</label>
+                <label><input type="radio" name="source" value="qmx"> QMX</label>
                 <label><input type="radio" name="source" value="trusdx"> (tr)uSDX</label>
                 <label><input type="radio" name="source" value="rtlsdr"> <span class="nowrap">RTL-SDR</span></label>
                 <label><input type="radio" name="source" value="test" checked> Test signals</label>
@@ -87,7 +88,7 @@
         <div class="radio-fields">
             <label>Radio connection <select id="radio-method">
                 <option value="vox">None: the radio keys itself (VOX)</option>
-                <option value="cat">CAT only, Kenwood TS-480 commands: QMX, (tr)uSDX and others</option>
+                <option value="cat">CAT commands, audio by sound card</option>
                 <option value="trusdx">(tr)uSDX: audio and CAT over USB</option>
                 <option value="rts">RTS line (Digirig and similar)</option>
                 <option value="dtr">DTR line</option>
