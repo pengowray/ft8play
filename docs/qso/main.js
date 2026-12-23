@@ -30,7 +30,9 @@ const clock = new SlotClock();
 const pipeline = new RxPipeline({ clock });
 const waterfall = new Waterfall(document.querySelector('.waterfall'));
 const transmitter = new Transmitter({ clock });
-const qso = new QsoController({ clock, transmitter, receiving: () => receive.kind != null });
+// A recording says nothing about who is on my frequency now.
+const receivingNow = () => receive.kind != null && receive.kind !== 'file';
+const qso = new QsoController({ clock, transmitter, receiving: receivingNow });
 const radio = new RadioControl({ fake: params.has('fake-radio'), clock });
 const dial = new Dial();
 const logbook = new LogBook();
