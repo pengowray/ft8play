@@ -2,7 +2,7 @@
 // Commands end with ';' and never include CR or LF (a CR switches a QMX port to terminal mode).
 //
 // Used here: FA (VFO A frequency, 11 digits), MD (mode: 2 = USB, 6 = FSK/Digi on a QMX),
-// TX / RX (key and unkey), IF (status), ID (radio ID), OM (QRP Labs model).
+// TX / RX (key and unkey), IF (status), ID (radio ID), OM and VN (QRP Labs model and firmware).
 
 export const MODE = { LSB: 1, USB: 2, CW: 3, FSK: 6 };
 
@@ -28,12 +28,16 @@ export class KenwoodRadio {
             return model;
         }
         this.model = id === 'ID020;' ? 'Kenwood TS-480 compatible' : id.slice(2, -1);
-        try {
-            const om = await this.link.request('OM;', { timeoutMs: 400 });
-            if (om === 'OMQC;') this.model = 'QRP Labs QMX';
-        } catch { /* not a QRP Labs radio */ }
+        if (await this.isQmx()) this.model = 'QRP Labs QMX';
         await this.readStatus();
         return this.model;
+    }
+
+    async isQmx() {
+        const ask = (command) => this.link.request(command, { timeoutMs: 400 }).catch(() => '');
+        if (await ask('OM;') === 'OMQC;') return true;
+        // Firmware 1_00_027 answers OM with '?;', but VN with 'VN1_00_027QMX;'.
+        return /QMX/.test(await ask('VN;'));
     }
 
     /** Reads frequency, mode and TX state from the IF reply. */

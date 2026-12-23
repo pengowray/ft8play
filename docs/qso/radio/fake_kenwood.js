@@ -2,8 +2,10 @@
 // Web Serial port. For tests, and for trying radio control without a radio (?fake-radio).
 
 export class FakeKenwoodPort {
-    constructor({ model = 'QMX', frequency = 14074000 } = {}) {
+    /** @param {{model?: string, firmware?: string, frequency?: number}} [options] firmware: of a QMX; 1_00_027 has no OM command */
+    constructor({ model = 'QMX', firmware = '1_04_010', frequency = 14074000 } = {}) {
         this.model = model;
+        this.firmware = firmware;
         this.frequency = frequency;
         this.mode = 2;
         this.tx = false;
@@ -36,7 +38,8 @@ export class FakeKenwoodPort {
         const name = cmd.slice(0, 2), arg = cmd.slice(2, -1);
         switch (name) {
             case 'ID': return 'ID020;';
-            case 'OM': return this.model === 'QMX' ? 'OMQC;' : null;
+            case 'OM': return this.model !== 'QMX' ? null : this.firmware === '1_00_027' ? '?;' : 'OMQC;';
+            case 'VN': return this.model === 'QMX' ? `VN${this.firmware}QMX;` : null;
             case 'FA':
                 if (arg) { this.frequency = Number(arg); return null; }
                 return `FA${String(this.frequency).padStart(11, '0')};`;

@@ -25,7 +25,14 @@ test('Kenwood CAT with a QMX-like radio: identify, status, tune, mode, PTT', asy
     await radio.close();
 });
 
-test('a radio that does not answer OM is still usable', async () => {
+test('a QMX with firmware that has no OM command is recognised', async () => {
+    const radio = new KenwoodRadio(new SerialLink(new FakeKenwoodPort({ firmware: '1_00_027', frequency: 3572000 })));
+    assert.equal(await radio.connect(), 'QRP Labs QMX');
+    assert.equal(radio.frequency, 3572000);
+    await radio.close();
+});
+
+test('a radio that does not answer OM or VN is still usable', async () => {
     const port = new FakeKenwoodPort({ model: 'truSDX' });
     const radio = new KenwoodRadio(new SerialLink(port));
     assert.equal(await radio.connect(), 'Kenwood TS-480 compatible');
