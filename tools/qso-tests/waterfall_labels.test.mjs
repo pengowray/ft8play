@@ -42,4 +42,6 @@ test('all messages are labelled on a wide screen, and on a phone only after zoom
     assert.equal(labelsAll(700, 2806), true);
     assert.equal(labelsAll(314, 2806), false);
     assert.equal(labelsAll(314, 1403), true); // + pressed once
+    assert.equal(labelsAll(274, 2806), false);
+    assert.equal(labelsAll(274, 1403), true);
 });

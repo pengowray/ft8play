@@ -120,6 +120,9 @@ export class TxFreqPicker {
 
     renderOccupied() {
         const occupied = this.receiving() && isOccupied(this.input(this.slots().inMySlots), this.qso.txFreqHz);
+        // "TX is already on a clear spot" may still be shown. A line with Undo stays.
+        if (occupied && !this.occupied && this.previous == null) this.showMessage('');
+        this.occupied = occupied;
         $('tx-find').classList.toggle('primary', occupied);
         this.waterfall.setTxOccupied(occupied);
         this.transmit.setTxOccupied(occupied);

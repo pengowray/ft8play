@@ -82,7 +82,7 @@ export function placeLabels(signals, { width, top, bottom, taken = [] }) {
  * whole band on a phone, the labels would cover the signals.
  */
 export function labelsAll(width, spanHz) {
-    return spanHz / width <= 5; // a signal is at least 10 px wide
+    return spanHz / width <= 5.5; // a signal is at least 9 px wide. On a 320 px phone, after pressing + once
 }
 const IMPORTANT = new Set(['to-me', 'own', 'cq']);
 const labelText = (d) => (d.kind === 'own' ? 'Sent by you' : d.text);
@@ -552,7 +552,9 @@ export class Waterfall {
         if (!this.readout) return;
         if (!this.hover || !this.geometry) {
             const span = `${Math.round(this.fLo)} to ${Math.round(this.fHi)} Hz`;
-            this.readout.textContent = this.live ? `${span} · latest slots` : `${span} · earlier slots`;
+            // Without this, signals without a label look like a fault.
+            const hidden = !labelsAll(this.canvas.clientWidth, this.fHi - this.fLo) && [...this.labels.values()].some((l) => l.some((d) => !IMPORTANT.has(d.kind)));
+            this.readout.textContent = `${span} · ${!this.live ? 'earlier slots' : hidden ? 'zoom in to see all labels' : 'latest slots'}`;
             return;
         }
         const hz = this.xToHz(this.hover.x);
