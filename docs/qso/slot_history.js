@@ -10,7 +10,7 @@ export class SlotHistory {
         this.rows = [];        // newest first: { data: Uint8Array, floor: number, time: number|null, key: the slot }
         this.rowsAdded = 0;    // total rows ever added; the newest row's index is rowsAdded - 1
         this.marks = [];       // slot starts: { row, label, key }
-        this.labels = new Map(); // slot key -> decodes [{ freqHz, dt, text, kind }]
+        this.labels = new Map(); // slot key -> decodes [{ freqHz, dt, text, from, kind }]
         this.forgetBefore = 0; // recentSlots() ignores older rows
     }
 
@@ -50,7 +50,7 @@ export class SlotHistory {
         // A slot is decoded in parts if receiving stopped and started again during it.
         const labels = this.labels.get(key) ?? [];
         const more = decodes.filter(d => !labels.some(l => l.text === d.text));
-        this.labels.set(key, [...labels, ...more.map(d => ({ freqHz: d.freqHz, dt: d.dt, text: d.text, kind: d.kind }))]);
+        this.labels.set(key, [...labels, ...more.map(d => ({ freqHz: d.freqHz, dt: d.dt, text: d.text, from: d.from, kind: d.kind }))]);
         const keep = new Set(this.marks.map(m => m.key));
         for (const k of this.labels.keys()) if (!keep.has(k)) this.labels.delete(k);
     }
@@ -58,7 +58,7 @@ export class SlotHistory {
     /**
      * The slots that were received in full, for findClearTxFreq(), newest first.
      * @param {number} count how many of the latest slots to look at
-     * @returns {Array<{key: number|string, rows: Uint8Array[], freqs: number[]}>}
+     * @returns {Array<{key: number|string, rows: Uint8Array[], decodes: Array<{freqHz: number, from: string|null}>}>}
      */
     recentSlots(count) {
         const byKey = new Map();
@@ -71,7 +71,7 @@ export class SlotHistory {
             if (!r.data.every((v) => v === r.data[0])) byKey.get(r.key).push(r.data);
         }
         return [...byKey].filter(([, rows]) => rows.length >= FULL_SLOT_ROWS)
-            .map(([key, rows]) => ({ key, rows, freqs: (this.labels.get(key) ?? []).map((d) => d.freqHz) }));
+            .map(([key, rows]) => ({ key, rows, decodes: this.labels.get(key) ?? [] }));
     }
 
     /** Leaves what was received so far out of recentSlots(), for example after a change of band. */

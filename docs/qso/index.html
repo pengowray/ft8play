@@ -185,6 +185,7 @@
                 <option value="even">Even slots (:00, :30)</option>
                 <option value="odd">Odd slots (:15, :45)</option>
             </select></label>
+            <label title="Receives in the skipped slot to check whether the TX frequency is occupied.">After every 5 CQs, skip 1 and listen <input type="checkbox" id="cq-listen" checked></label>
             <label id="tx-output-field">Audio output <select id="tx-output"><option value="">Default output</option></select></label>
             <label>Output level <span class="tx-level"><input type="range" id="tx-level" min="0" max="1" step="0.05" value="0.5"> <output id="tx-level-value" for="tx-level"></output></span></label>
         </div>

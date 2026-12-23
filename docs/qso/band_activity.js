@@ -1,7 +1,7 @@
 // Band activity: decoded messages, newest slot first, sorted by frequency within a slot.
 // Messages addressed to my call are marked strongly; CQ calls lightly.
 
-import { parseMessageParts } from '../ft8_parts.js';
+import { senderOf } from '../ft8_parts.js';
 
 const MAX_SLOTS = 40;
 
@@ -117,7 +117,7 @@ export class BandActivity {
 
     /** For a station that is in the log: what the tag says, and whether it is new on the band received. */
     workedTag(d, band) {
-        const from = parseMessageParts(d.bits, d.text)?.from?.text?.replace(/[<>]/g, '');
+        const from = senderOf(d);
         const log = from ? this.worked(from) : null;
         if (!log) return null;
         const { bands, anyBandUnknown, last } = log;

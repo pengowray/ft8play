@@ -237,7 +237,6 @@ button.quiet:hover:not(:disabled) { color: var(--text); text-decoration: underli
     .rx.receiving .rx-fold { display: block; }
     .level meter { width: 80px; }
     /* Its own line, kept while it is empty, so the page doesn't move when the decoder has loaded. */
-    #tx-settings-level.no-room { display: none; } /* "(occupied)" takes its place, on one line */
     .wf-readout { flex-basis: 100%; margin: 0; min-height: 20px; }
     /* No room beside the buttons: over the bottom of the waterfall, so the page doesn't move. */
     .wf-controls { position: relative; }
@@ -332,6 +331,7 @@ button.halt { font-weight: 700; }
 .tx-fold { border: 0; padding: 0; margin: 0; }
 .tx-fold summary { cursor: pointer; font-size: 14px; padding: 6px 0; }
 .tx-fold[open] summary { margin-bottom: 4px; }
+#tx-settings-level.no-room { display: none; } /* "(occupied)" takes its place, on one line */
 .tx-settings { display: grid; gap: 8px; }
 .tx-settings label { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 14px; }
 .tx-settings input[type="number"] { width: 6em; }

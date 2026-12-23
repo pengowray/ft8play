@@ -2,13 +2,10 @@
 // button. A line below the waterfall reports the change for a few seconds, with Undo. The frequency
 // is marked as occupied while other stations are received on it.
 
-import { findClearTxFreq, isOccupied } from '../tx_freq.js';
+import { findClearTxFreq, isOccupied, occupantOf, slotsToCheck } from '../tx_freq.js';
 import { $ } from './dom.js';
 
 const MESSAGE_MS = 10000;
-const LOOK_BACK_SLOTS = 8; // 2 minutes
-const SLOTS_TO_CHECK = 4;
-const MY_SLOTS_TO_CHECK = 2; // of the slots that I could send in: even or odd
 
 const TEXT = {
     changed: (from, to) => `TX changed from ${from} to ${to} Hz`,
@@ -54,10 +51,7 @@ export class TxFreqPicker {
 
     find() {
         const from = this.qso.txFreqHz;
-        const { heard, inMySlots } = this.slots();
-        // With the slots that the occupied mark is based on, so that the two never disagree.
-        const slots = [...new Set([...heard.slice(0, SLOTS_TO_CHECK), ...inMySlots])];
-        const found = findClearTxFreq({ ...this.input(slots), current: from });
+        const found = findClearTxFreq({ ...this.input(this.slots().toFind), current: from });
         if (!found) return;
         this.clicked = false;
         if (found.hz === from) this.showMessage(TEXT[found.result === 'busy' ? 'busyKept' : 'kept'](from));
@@ -65,17 +59,12 @@ export class TxFreqPicker {
         this.waterfall.showFreq(found.hz);
     }
 
-    /**
-     * The latest slots, without the ones I transmitted in: a radio doesn't receive then. inMySlots:
-     * only signals in these can collide with mine. Stations in the other slots, such as the one I
-     * am working, may be on my frequency.
-     */
     slots() {
-        const own = new Set(this.qso.sent.map((t) => t.slot));
-        const heard = this.waterfall.history.recentSlots(LOOK_BACK_SLOTS).filter((s) => !own.has(s.key));
-        const { clock } = this.qso;
-        const inMySlots = heard.filter((s) => typeof s.key === 'number' && clock.isEvenSlot(s.key) === this.transmit.txEven);
-        return { heard, inMySlots: inMySlots.slice(0, MY_SLOTS_TO_CHECK) };
+        const { clock, sent } = this.qso;
+        return slotsToCheck((count) => this.waterfall.history.recentSlots(count), {
+            sent: sent.map((t) => t.slot),
+            isMine: (slot) => clock.isEvenSlot(slot) === this.transmit.txEven,
+        });
     }
 
     input(slots) {
@@ -112,19 +101,21 @@ export class TxFreqPicker {
 
     /** Called when receiving starts or stops, and after each slot. */
     render() {
-        const ready = this.receiving() && this.slots().heard.length > 0;
+        const ready = this.receiving() && this.slots().toFind.length > 0;
         $('tx-find').disabled = !ready;
         $('tx-find').title = ready ? TEXT.title : TEXT.disabledTitle;
         this.renderOccupied();
     }
 
     renderOccupied() {
-        const occupied = this.receiving() && isOccupied(this.input(this.slots().inMySlots), this.qso.txFreqHz);
+        const { inMySlots } = this.slots();
+        const hz = this.qso.txFreqHz;
+        const occupied = this.receiving() && isOccupied(this.input(inMySlots), hz);
         // "TX is already on a clear spot" may still be shown. A line with Undo stays.
         if (occupied && !this.occupied && this.previous == null) this.showMessage('');
         this.occupied = occupied;
         $('tx-find').classList.toggle('primary', occupied);
-        this.waterfall.setTxOccupied(occupied);
+        this.waterfall.setTxOccupied(occupied, occupantOf(inMySlots, hz));
         this.transmit.setTxOccupied(occupied);
     }
 }

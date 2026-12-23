@@ -11,6 +11,7 @@ import { BandActivity, utcTime } from './band_activity.js';
 import { Transmitter, SOUND_CARD } from './tx.js';
 import { QsoController } from './qso_controller.js';
 import { RadioControl } from './radio/radio_control.js';
+import { senderOf } from '../ft8_parts.js';
 import { $, store } from './ui/dom.js';
 import { ReceivePanel } from './ui/receive_panel.js';
 import { RadioPanel, connectPtt } from './ui/radio_panel.js';
@@ -29,7 +30,7 @@ const clock = new SlotClock();
 const pipeline = new RxPipeline({ clock });
 const waterfall = new Waterfall(document.querySelector('.waterfall'));
 const transmitter = new Transmitter({ clock });
-const qso = new QsoController({ clock, transmitter });
+const qso = new QsoController({ clock, transmitter, receiving: () => receive.kind != null });
 const radio = new RadioControl({ fake: params.has('fake-radio'), clock });
 const dial = new Dial();
 const logbook = new LogBook();
@@ -87,7 +88,7 @@ pipeline.addEventListener('row', (e) => waterfall.addRow(e.detail.row, e.detail.
 pipeline.addEventListener('decodes', (e) => {
     const result = e.detail;
     bandActivity.addSlot(result, receive.realSignals && receive.kind !== 'file' ? bandName(dial.hz) : null);
-    waterfall.addDecodes(result.slot, result.decodes.map((d) => ({ ...d, kind: qso.isOwn(d, result.slot) ? 'own' : bandActivity.classify(d.text) })));
+    waterfall.addDecodes(result.slot, result.decodes.map((d) => ({ ...d, from: senderOf(d), kind: qso.isOwn(d, result.slot) ? 'own' : bandActivity.classify(d.text) })));
     txFreqPicker.render();
     qso.onDecodes(result);
     // Correct the clock from received signals, but not from simulated ones.

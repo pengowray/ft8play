@@ -186,8 +186,9 @@ export class Waterfall {
         this.queueRender();
     }
 
-    setTxOccupied(occupied) {
+    setTxOccupied(occupied, by = null) {
         this.txOccupied = occupied;
+        this.txOccupant = by;
         this.queueRender();
     }
 
@@ -396,10 +397,14 @@ export class Waterfall {
         const x0 = this.hzToX(this.txHz);
         const x1 = Math.max(x0 + 3, this.hzToX(this.txHz + SIGNAL_HZ));
         if (x1 <= 0 || x0 >= width) return null;
-        const text = `TX ${this.txHz} Hz${this.txOccupied ? ': occupied' : ''}`;
+        const by = this.txOccupant ? ` by ${this.txOccupant}` : '';
+        const text = `TX ${this.txHz} Hz${this.txOccupied ? `: occupied${by}` : ''}`;
         const w = this.ctx.measureText(text).width + 6;
-        const left = x1 + 2 + w > width ? x0 - 2 - w : x1 + 2;
-        return { text, x0: left, x1: left + w, y0: 0, y1: 15 };
+        const left = x1 + 2 + w <= width ? x1 + 2 : x0 - 2 - w;
+        if (left >= 0) return { text, x0: left, x1: left + w, y0: 0, y1: 15 };
+        // No room on either side: below the bar.
+        const below = clamp(x0, 0, Math.max(0, width - w));
+        return { text, x0: below, x1: below + w, y0: 6, y1: 21 };
     }
 
     drawAxis(width) {

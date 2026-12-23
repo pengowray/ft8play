@@ -1,7 +1,7 @@
 // Finding a transmit frequency without other signals in it.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { findClearTxFreq, isOccupied, snapTxFreq } from '../../docs/qso/tx_freq.js';
+import { findClearTxFreq, isOccupied, occupantOf, slotsToCheck, snapTxFreq } from '../../docs/qso/tx_freq.js';
 
 const MIN = 200, BIN = 3.125, BINS = 900;
 
@@ -19,7 +19,7 @@ function slot(signals = [], { decoded = false, gain = () => 1 } = {}) {
             return Math.max(0, Math.min(255, Math.round(2 * (60 + 10 * Math.log10(power * gain(hz))))));
         });
     });
-    return { rows, freqs: decoded ? signals.map((s) => s.hz) : [] };
+    return { rows, decodes: decoded ? signals.map((s) => ({ freqHz: s.hz, from: s.from ?? null })) : [] };
 }
 const find = (slots, current) => findClearTxFreq({ slots, minFreq: MIN, binHz: BIN, current });
 const overlaps = (hz, signals) => signals.some((s) => Math.abs(s.hz - hz) < 50);
@@ -125,4 +125,24 @@ test('a frequency that is kept is not occupied in any of the same slots', () => 
 
 test('a click sets multiples of 10 Hz inside the limits', () => {
     assert.deepEqual([1623, 3000, 100].map(snapTxFreq), [1620, 2950, 200]);
+});
+
+test('occupantOf: the latest station that was decoded on the frequency', () => {
+    const slots = [[{ freqHz: 1530, from: 'G4ABC' }, { freqHz: 1510, from: 'W1DEF' }], [{ freqHz: 1500, from: 'K1XYZ' }]].map((decodes) => ({ decodes }));
+    assert.equal(occupantOf(slots, 1500), 'W1DEF');
+    assert.equal(occupantOf(slots, 1465), 'K1XYZ');
+    assert.equal(occupantOf(slots, 1600), null);
+    assert.equal(occupantOf([{ decodes: [{ freqHz: 1500, from: null }] }], 1500), null);
+});
+
+test('slotsToCheck: while I call CQ, the slot I listened in is used until the next one', () => {
+    // I send in even slots, and leave out every sixth of them: 12, 24 and 36.
+    const sent = Array.from({ length: 25 }, (_, i) => i * 2).filter((s) => s % 12 !== 0 || s === 0);
+    for (let latest = 12; latest <= 47; latest++) {
+        const recent = (count) => Array.from({ length: count }, (_, i) => ({ key: latest - i })).filter((s) => s.key >= 0);
+        const { toFind, inMySlots } = slotsToCheck(recent, { sent, isMine: (s) => s % 2 === 0 });
+        assert.equal(inMySlots[0].key, Math.floor(latest / 12) * 12, `${latest}`);
+        assert.ok(toFind.includes(inMySlots[0]));
+        assert.ok(toFind.every((s) => !sent.includes(s.key)));
+    }
 });

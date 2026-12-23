@@ -18,12 +18,13 @@ const LATE_START_SECONDS = 1.5;
 
 export class QsoController extends EventTarget {
     /**
-     * @param {{clock: object, transmitter: import('./tx.js').Transmitter}} options
+     * @param {{clock: object, transmitter: import('./tx.js').Transmitter, receiving?: () => boolean}} options
      */
-    constructor({ clock, transmitter }) {
+    constructor({ clock, transmitter, receiving = () => false }) {
         super();
         this.clock = clock;
         this.tx = transmitter;
+        this.receiving = receiving;
         this.myCall = '';
         this.myGrid = '';
         this.txFreqHz = 1500;
@@ -33,6 +34,12 @@ export class QsoController extends EventTarget {
         this.booked = null;       // slot index of a booked transmission
         this.stoppedQso = null;   // station of a QSO the user stopped before it was complete
         this.sent = [];           // my latest transmissions: { slot, text, freqHz }
+        // While calling CQ, one CQ is left out now and then to receive in that slot: a radio doesn't
+        // receive while it transmits, so another station on my frequency would not be noticed.
+        this.listenBetweenCqs = false;
+        this.cqsBeforeListening = 5;
+        this.cqsInARow = 0;
+        this.listenSlot = null;   // the slot index to receive in
         this.log = [];
         this.lastError = '';
 
@@ -60,7 +67,7 @@ export class QsoController extends EventTarget {
 
     setEnabled(on) {
         this.enabled = on && !this.blocker();
-        if (!this.enabled) this.tx.halt();
+        if (!this.enabled) { this.restartCqCount(); this.tx.halt(); }
         this.changed();
         if (this.enabled) this.maybeBook();
     }
@@ -79,8 +86,26 @@ export class QsoController extends EventTarget {
         const tx = this.tx.current;
         if (tx && tx.slotStart > now) return tx.slotStart;
         if (!this.enabled || !this.next) return null;
-        const slot = this.clock.slotIndex(now) + 1;
-        return this.clock.slotStart(this.clock.isEvenSlot(slot) === this.seq.txEven ? slot : slot + 1);
+        let slot = this.clock.slotIndex(now) + 1;
+        if (this.clock.isEvenSlot(slot) !== this.seq.txEven) slot++;
+        if (this.isListenSlot(slot)) slot += 2;
+        return this.clock.slotStart(slot);
+    }
+
+    /** Whether the CQ in this slot is left out. A reply to my CQ is still answered in it. */
+    isListenSlot(slot) {
+        return slot === this.listenSlot && this.state === STATE.CQ && this.listenBetweenCqs && this.receiving();
+    }
+
+    /** Whether the next CQ is left out: from the end of the last CQ to the end of the slot without one. */
+    get listening() {
+        return this.enabled && this.listenSlot != null && this.isListenSlot(this.listenSlot)
+            && this.clock.slotIndex() <= this.listenSlot && this.clock.isEvenSlot(this.listenSlot) === this.seq.txEven;
+    }
+
+    restartCqCount() {
+        this.cqsInARow = 0;
+        this.listenSlot = null;
     }
 
     /** The station of a QSO that has begun (they have answered me) and is not logged yet, or null. */
@@ -124,6 +149,7 @@ export class QsoController extends EventTarget {
     choose(key) {
         if (!this.seq) return;
         this.override = { key, text: this.seq.messages()[key] };
+        this.restartCqCount(); // the chosen message is sent in the next slot
         this.rebookIfChanged();
         this.changed();
         this.maybeBook();
@@ -141,6 +167,7 @@ export class QsoController extends EventTarget {
         // Before halting: onTxDone books the next message if there still is one.
         this.seq = null;
         this.override = null;
+        this.restartCqCount();
         this.tx.halt();
     }
 
@@ -154,6 +181,7 @@ export class QsoController extends EventTarget {
     halt() {
         // Before halting: while enabled, onTxDone books the message again.
         this.enabled = false;
+        this.restartCqCount();
         this.tx.halt();
         this.changed();
     }
@@ -222,7 +250,7 @@ export class QsoController extends EventTarget {
             // Book only for the very next slot, so a decision can still change before then.
             if (this.clock.isEvenSlot(slot) !== this.seq.txEven) return;
         }
-        if (this.booked === slot) return;
+        if (this.booked === slot || this.isListenSlot(slot)) return;
         try {
             const prepared = this.tx.prepare(next.text);
             this.booked = slot;
@@ -247,6 +275,10 @@ export class QsoController extends EventTarget {
             this.override = null;
             this.log.push(...this.takeCompleted());
             this.turnOffIfFinished(before);
+            if (this.state === STATE.CQ && ++this.cqsInARow >= this.cqsBeforeListening) {
+                this.cqsInARow = 0;
+                this.listenSlot = tx.slot + 2;
+            }
         }
         this.changed();
     }
@@ -258,6 +290,10 @@ export class QsoController extends EventTarget {
      */
     tick() {
         const into = this.clock.secondsIntoSlot();
+        if (this.listenSlot != null && this.clock.slotIndex() > this.listenSlot) {
+            this.listenSlot = null;
+            this.changed();
+        }
         if (into > this.clock.mode.decodeAtSeconds + 0.25) this.maybeBook();
     }
 

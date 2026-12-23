@@ -80,7 +80,37 @@ function findSignals({ slots, minFreq, binHz }) {
     return { freqs, level, decoded, usable };
 }
 
-const overlapsDecode = (slots, hz) => slots.some((s) => s.freqs.some((f) => Math.abs(f - hz) < SIGNAL_HZ));
+const overlapsDecode = (slots, hz) => slots.some((s) => s.decodes.some((d) => Math.abs(d.freqHz - hz) < SIGNAL_HZ));
+
+const LOOK_BACK_SLOTS = 13; // while calling CQ, I listen in every 12th slot (see QsoController.cqsBeforeListening)
+const SLOTS_TO_CHECK = 4;
+const MY_SLOTS_TO_CHECK = 2;
+
+/**
+ * The slots to look for other stations in. The ones I transmitted in are left out: a radio doesn't
+ * receive then.
+ * @param {(count: number) => Array<{key: number|string}>} recentSlots see SlotHistory
+ * @param {{sent: number[], isMine: (slot: number) => boolean}} options sent: the slots I transmitted
+ *   in; isMine: whether I send in that slot's kind, even or odd
+ * @returns {{toFind: object[], inMySlots: object[]}} inMySlots: only signals in these can collide with
+ *   mine. Stations in the other slots, such as the one I am working, may be on my frequency.
+ *   toFind: for findClearTxFreq(). It includes inMySlots, so that the two never disagree.
+ */
+export function slotsToCheck(recentSlots, { sent, isMine }) {
+    const heard = recentSlots(LOOK_BACK_SLOTS).filter((s) => !sent.includes(s.key));
+    const inMySlots = heard.filter((s) => typeof s.key === 'number' && isMine(s.key)).slice(0, MY_SLOTS_TO_CHECK);
+    return { toFind: [...new Set([...heard.slice(0, SLOTS_TO_CHECK), ...inMySlots])], inMySlots };
+}
+
+/** The callsign of a station decoded on a transmit frequency, the latest one, or null. */
+export function occupantOf(slots, hz) {
+    for (const { decodes } of slots) {
+        const near = decodes.filter((d) => d.from && Math.abs(d.freqHz - hz) < SIGNAL_HZ - STEP_HZ);
+        near.sort((a, b) => Math.abs(a.freqHz - hz) - Math.abs(b.freqHz - hz));
+        if (near.length) return near[0].from;
+    }
+    return null;
+}
 
 /**
  * Whether other stations were received on a transmit frequency. False if moving it by 10 Hz would
@@ -99,8 +129,8 @@ export function isOccupied(input, hz) {
 /**
  * A transmit frequency without signals in any of the given slots: the middle of the widest gap.
  * @param {object} input
- * @param {Array<{rows: Uint8Array[], freqs: number[]}>} input.slots waterfall rows (values in half
- *   dB) and decoded frequencies of the slots to look at; leave out the slots I transmitted in
+ * @param {Array<{rows: Uint8Array[], decodes: Array<{freqHz: number}>}>} input.slots waterfall rows
+ *   (values in half dB) and decoded signals of the slots to look at; see slotsToCheck()
  * @param {number} input.minFreq frequency of a row's first value
  * @param {number} input.binHz distance between a row's values
  * @param {number} input.current my transmit frequency now

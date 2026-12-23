@@ -6,7 +6,7 @@ import { SOUND_CARD } from '../tx.js';
 import { STATE } from '../sequencer.js';
 import { TX_FREQ_MIN_HZ, TX_FREQ_MAX_HZ } from '../tx_freq.js';
 import { PARTNER } from '../sources/test_signals.js';
-import { parseMessageParts } from '../../ft8_parts.js';
+import { senderOf } from '../../ft8_parts.js';
 import { utcTime } from '../band_activity.js';
 import { $, store } from './dom.js';
 
@@ -92,6 +92,15 @@ export class TransmitPanel {
         $('tx-parity').addEventListener('change', (e) => {
             store.set('txParity', e.target.value);
             if (qso.seq) qso.seq.txEven = e.target.value === 'even';
+            this.render();
+        });
+
+        const listen = $('cq-listen');
+        listen.checked = store.get('cqListen', 'on') === 'on';
+        qso.listenBetweenCqs = listen.checked;
+        listen.addEventListener('change', () => {
+            store.set('cqListen', listen.checked ? 'on' : 'off');
+            qso.listenBetweenCqs = listen.checked;
             this.render();
         });
 
@@ -232,6 +241,7 @@ export class TransmitPanel {
             this.onDeselect();
         }
         let state = STATE_TEXT[qso.state](seq ?? {});
+        if (qso.listening) state = 'Skipping one CQ to check TX frequency';
         if (qso.stoppedQso) state = `${qso.stoppedQso}: QSO abandoned, not logged`;
         if (seq?.gaveUp) state = seq.dxCall ? `No reply from ${seq.dxCall}; stopped calling` : 'No reply to CQ; stopped calling';
         if (qso.next && !qso.enabled) {
@@ -254,7 +264,7 @@ export class TransmitPanel {
         $('call-cq').disabled = !!blocker || !!qsoWith || qso.state === STATE.CQ;
         const answer = $('answer');
         const d = this.selectedDecode;
-        const dx = d ? parseMessageParts(d.bits, d.text)?.from?.text?.replace(/[<>]/g, '') : null;
+        const dx = d ? senderOf(d) : null;
         // The station of the current QSO is answered automatically, and I can't answer myself.
         const hidden = !d || (!!qsoWith && dx === qsoWith) || dx === qso.myCall;
         const label = `${qsoWith ? 'Abandon QSO and answer' : 'Answer'} ${dx ?? ''}`.trim();

@@ -31,6 +31,12 @@ function callInfo(word, n28 = null) {
  * @param {string} text decoded message text
  * @returns {object|null} parts, with `kind` describing the message; null if bits are missing
  */
+/** The callsign of the station that sent a decoded message, or null if it is not known. */
+export function senderOf({ bits, text }) {
+    const call = parseMessageParts(bits, text)?.from?.text?.replace(/[<>]/g, '');
+    return !call || call === '...' ? null : call;
+}
+
 export function parseMessageParts(bits, text) {
     if (!bits || bits.length < 77) return null;
     const i3 = int(bits.slice(74, 77));
