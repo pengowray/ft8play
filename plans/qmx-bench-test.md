@@ -49,7 +49,7 @@ Tests of the [QSO page](https://ft8play.pengowray.com/qso/) with a QRP Labs QMX 
 
 ### Second QMX
 
-2026-12-23, second QMX (20 m to 10 m), firmware 1_00_026, dummy load, same computer and browser. Supply voltage not recorded. The page was the version before the changes below, and a script sent the setting commands.
+2026-12-23, second QMX (20 m to 10 m), firmware 1_00_026, 9.2 V supply, dummy load, same computer and browser. The page was the version before the changes below, and a script sent the setting commands.
 
 | Setting | First QMX | Second QMX as found | The page now sets |
 |---|---|---|---|
@@ -66,7 +66,14 @@ Tests of the [QSO page](https://ft8play.pengowray.com/qso/) with a QRP Labs QMX 
 | Full CQ on 14.074 MHz (VOX, timeout and IQ mode on) | **Failed.** The page and its commands ran normally, but the RTL-SDR, on the 3rd harmonic, received a steady tone at 1,740 Hz until 3.4 s into the slot, then about 1,580 Hz for 0.1 s, then nothing |
 | Full CQ on 28.074 MHz (VOX and timeout on, IQ mode off) | **Failed** in the same way: 2,102 Hz until 3.45 s, 1,577 Hz until 3.57 s, then nothing |
 
-The cause is not known. The manual says to turn the CAT timeout off when using VOX, and both were on in these tests, because the timeout had just been turned on. Next: repeat with VOX off, then with the timeout off too.
+The third CQ, on 28.074 MHz with VOX and IQ mode off and the timeout on, **failed** too: no signal within 100 kHz of the right frequency.
+
+- The QMX did go into transmit for the whole message each time. The display showed its transmit indicator, and the RTL-SDR received switching noise that drifts by about 40 kHz a second, from 0.7 to 13.2 s. The first QMX makes the same noise during a good transmission.
+- So VOX with the CAT timeout is not the cause, and the timeout did not end the transmissions.
+- The page's audio is not the cause: a 1,560 Hz tone from the page reached the QMX's sound card with nothing else in it, and the volume is 100%.
+- The display showed no "S" (SWR protection) and no "E" was reported. The supply was 9.2 V, as for the first QMX.
+- After `FR0;FT0;` the QMX answered `SP0;` and gave 28.074 MHz for VFO B, but its display still showed split with VFO B on 21.0946 MHz.
+- Next: read the reason on the QMX's Diagnostics screen (Hardware tests in its terminal), then try again after switching the radio off and on.
 
 ### Still to test
 
