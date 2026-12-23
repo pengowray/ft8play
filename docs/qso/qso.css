@@ -201,6 +201,7 @@ button.quiet:hover:not(:disabled) { color: var(--text); text-decoration: underli
 .ba-cq .ba-tag { background: none; color: var(--cq-text); padding: 1px 0; }
 .ba-msg .ba-tag.ba-worked { background: none; color: var(--muted); padding: 1px 0; }
 .ba-msg .ba-tag.ba-new-band { background: none; color: var(--cq-text); padding: 1px 0; }
+.ba-tag.ba-simulated, .ba-msg .ba-tag.ba-simulated { background: var(--test-edge); color: var(--test-edge-text); padding: 1px 6px; }
 .ba-empty { color: var(--muted); }
 .band-activity tbody tr:not(.ba-slot, .ba-answer):hover { outline: 1px solid var(--line); outline-offset: -1px; }
 

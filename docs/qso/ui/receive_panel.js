@@ -32,6 +32,7 @@ export class ReceivePanel extends EventTarget {
         this.pipeline = pipeline;
         this.source = null;       // running live source
         this.kind = null;         // kind of the running input
+        this.simulated = false;   // the last input started was a simulated one (also after it stops)
         this.error = '';
         this.panel = document.querySelector('.rx');
         this.starting = false;    // connecting to the chosen input
@@ -109,6 +110,7 @@ export class ReceivePanel extends EventTarget {
             const onError = (message) => { this.showError(message); this.stop(); };
             this.source = await input.start({ clock, onAudio, onError });
             this.kind = input.kind;
+            this.simulated = this.testMode;
         } catch (err) {
             this.source = null;
             this.kind = null;

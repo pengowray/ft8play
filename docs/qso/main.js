@@ -90,6 +90,9 @@ pipeline.addEventListener('slot', (e) => {
 pipeline.addEventListener('row', (e) => waterfall.addRow(e.detail.row, e.detail.time));
 pipeline.addEventListener('decodes', (e) => {
     const result = e.detail;
+    // The last slot is decoded after its input has stopped, so this can't use receive.testMode.
+    const simulated = result.start != null && receive.simulated; // a file has no start time
+    for (const d of result.decodes) d.simulated = simulated;
     bandActivity.addSlot(result, receive.realSignals && receive.kind !== 'file' ? bandName(dial.hz) : null);
     waterfall.addDecodes(result.slot, result.decodes.map((d) => ({ ...d, from: senderOf(d), kind: qso.isOwn(d, result.slot) ? 'own' : bandActivity.classify(d.text) })));
     txFreqPicker.render();

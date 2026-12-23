@@ -1,9 +1,11 @@
 // Band activity: decoded messages, newest slot first, sorted by frequency within a slot.
-// Messages addressed to my call are marked strongly; CQ calls lightly.
+// Messages addressed to my call are marked strongly; CQ calls lightly. Messages from simulated
+// stations (decode.simulated) are tagged, so that an answer from one isn't taken for a real QSO.
 
 import { senderOf } from '../ft8_parts.js';
 
 const MAX_SLOTS = 40;
+const SIMULATED = { className: 'ba-tag ba-simulated', textContent: 'Simulated' };
 
 const pad2 = (n) => String(n).padStart(2, '0');
 export function utcTime(ms) {
@@ -148,6 +150,7 @@ export class BandActivity {
         th.colSpan = 4;
         th.scope = 'rowgroup';
         th.textContent = this.slotTitle(s, shown.length);
+        if (s.decodes.some((d) => d.simulated)) th.append(Object.assign(document.createElement('span'), SIMULATED));
         header.appendChild(th);
         rows.push(header);
 
@@ -171,6 +174,7 @@ export class BandActivity {
                     td.className = 'ba-msg';
                     const tags = [];
                     if (label) tags.push({ className: 'ba-tag', textContent: label });
+                    if (d.simulated && (kind === 'to-me' || kind === 'own')) tags.push(SIMULATED);
                     if (worked) tags.push({ className: `ba-tag ${worked.newOnBand ? 'ba-new-band' : 'ba-worked'}`, textContent: worked.text, title: worked.title });
                     // A tag that doesn't fit wraps by itself.
                     for (const t of tags) td.append(document.createElement('wbr'), Object.assign(document.createElement('span'), t));
