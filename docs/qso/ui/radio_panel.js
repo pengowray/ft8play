@@ -69,7 +69,7 @@ export class RadioPanel {
         $('radio-summary').textContent = method === 'vox' ? (this.hackrf() ? 'none (the HackRF transmits)' : 'none (VOX)')
             : connected ? radio.label
             : radio.connecting ? 'connecting…'
-            : 'not connected';
+            : this.hackrf() ? 'not connected (the HackRF transmits)' : 'not connected';
         let help = '';
         if (!RadioControl.available && !radio.fake && usesPort) help = 'This browser has no Web Serial. Use Chrome or Edge on a computer, or Chrome 148 or later on Android.';
         else if (method === 'vox' && this.hackrf()) help = 'The HackRF transmits. To transmit with another radio instead, choose how that radio is connected, and press Connect.';
