@@ -81,7 +81,19 @@ The third CQ, on 28.074 MHz with VOX and IQ mode off and the timeout on, **faile
 - The dummy load felt slightly loose. A loose connector can radiate much more than a tight one, which could be why only the first two CQs were received strongly. It does not explain why both signals started on the wrong frequency and stopped 3.5 s into the slot.
 - After the dummy load was connected another way, the Diagnostics carrier measured 2.4 to 2.5 W and SWR 1.23 to 1.26, for about 0.5 s. The RTL-SDR again received only the switching noise.
 - A fifth CQ, on 28.074 MHz with the same settings as the fourth, ran normally: the QMX answered `TQ1;` at 1.5, 3, 6 and 10 s, and the switching noise lasted for the whole message. The RTL-SDR did not receive the message, also when its recording was searched for this exact message. **Not known** whether it was transmitted correctly, because the RTL-SDR can't hear even a known 2.5 W carrier from this setup. Its gain can't be set through the Linux driver.
-- Next: use a receiver that can hear it. The first QMX can receive on 20 m, or the HackRF with its input near the dummy load. The power meter on the QMX's display shows whether there is power for the whole message.
+
+#### With a HackRF as the receiver
+
+A HackRF One with a short wire near the dummy load, connected to the same computer, receives this setup at 14 MHz without harmonics.
+
+| Test | Result |
+|---|---|
+| Diagnostics carrier on 14.074 MHz | The QMX measured 2.3 to 2.4 W and SWR 1.11. Received on 14,074,000 Hz, 34 dB above the noise in 20 Hz, for about 0.5 s |
+| **Full CQ on 14.074 MHz** from the page, with split, VOX, IQ mode and the CAT timeout off | **Passed.** Received from about 0.6 to 13.2 s, at a steady level, about 7 Hz above the intended frequency. The page's decoder read "CQ VK3PGO QF22" with no errors. The QMX confirmed receive 0.1 s after the stop command |
+
+- So the second QMX, its sound card and the page work together. The third to fifth CQs may have been fine too: the RTL-SDR could not hear them.
+- Still not explained: the first two CQs started on the wrong frequency and stopped 3.5 s into the slot. They were sent with VOX and the 20 s CAT timeout both on, soon after split was turned off by command, and possibly with the loose dummy load.
+- **The settings the page now makes (VOX off, CAT timeout on at 20 s) have not been tested with a receiver that can hear the QMX.** Do that before relying on them.
 
 ### Still to test
 
@@ -89,7 +101,9 @@ The third CQ, on 28.074 MHz with VOX and IQ mode off and the timeout on, **faile
 - Starting to receive with another input chosen in Chrome's microphone prompt.
 - Whether the QMX's 120 s CAT timeout works, and whether reading the frequency every 2 s holds it off.
 - Receiving with an antenna.
-- A full CQ from the second QMX, and a QSO between the two.
+- A CQ from the second QMX with the page's own settings (VOX off, CAT timeout 20 s), received with the HackRF.
+- The second QMX on 10 m, received with the HackRF.
+- A QSO between the two QMXs.
 
 ## Firmware
 
