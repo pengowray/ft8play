@@ -267,9 +267,15 @@ button.quiet:hover:not(:disabled) { color: var(--text); text-decoration: underli
 body { padding-bottom: 76px; }
 html { scroll-padding-bottom: 76px; }
 .tx-banner {
-    position: fixed; z-index: 5; bottom: calc(8px + var(--keyboard, 0px)); left: 8px; right: 8px; max-width: 1068px; margin: 0 auto;
+    position: fixed; z-index: 5; bottom: calc(8px + var(--hidden-below, 0px)); left: 8px; right: 8px; max-width: 1068px; margin: 0 auto;
     box-shadow: 0 2px 12px rgb(0 0 0 / 0.3); display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
     background: var(--test-bg); border: 2px solid var(--test-edge); padding: 6px 10px; border-radius: 6px; font-size: 16px;
+}
+/* Pinch-zoomed (see keepInView in ui/tx_banner.js): in the visible part, not enlarged. */
+.zoomed .tx-banner {
+    left: var(--view-middle); right: auto; bottom: calc(8px / var(--view-scale) + var(--hidden-below));
+    width: calc(var(--view-width) * var(--view-scale) - 16px); box-sizing: border-box;
+    transform: translateX(-50%) scale(calc(1 / var(--view-scale))); transform-origin: 50% 100%;
 }
 /* Red only on air. In test mode (above) nothing is transmitted. */
 .transmitting .tx-banner { background: var(--on-air); border-color: var(--on-air); color: #fff; }

@@ -40,6 +40,8 @@ Tests of the [QSO page](https://ft8play.pengowray.com/qso/) with a QRP Labs QMX 
 | Halt TX, 4 s into the audio | Signal stopped after 3.97 s and did not come back. The QMX confirmed receive 0.1 s after Halt TX |
 | Second full CQ | On the air for its full length, then receive again. It was meant to test Escape, but the key press came after the end |
 | Close the tab, 3 s into the audio | Chrome asked whether to leave the page, and the transmission had already stopped: signal on the air for 2.97 s, receive confirmed 0.1 s after the page's stop command. The tab stayed open |
+| Escape, 3 s into the audio | Signal on the air for 2.98 s, receive confirmed 0.1 s after the key press |
+| Unplug the USB cable, 6 s into the audio | The page turned transmit off 0.1 s before Linux's USB device list changed, and the signal stopped within about 0.2 s. The page had stopped its audio before Chrome moved to the computer's speakers. The QMX got no command to return to receive |
 
 - Received at 7,075,610 Hz, again 50 Hz above the intended frequency.
 - Chrome's microphone prompt lets the user choose an input, and it did not start on the QMX. The page only uses that prompt to get permission, then opens the input named QMX itself, so another choice should also work. Not tested: the user chose the QMX.
@@ -47,7 +49,7 @@ Tests of the [QSO page](https://ft8play.pengowray.com/qso/) with a QRP Labs QMX 
 
 ### Still to test
 
-- The page in Chrome with a QMX: during a transmission, press Escape and unplug the cable.
+- After unplugging during a transmission: whether the QMX stays in transmit, and for how long. Its 120 s CAT timeout should end it.
 - Starting to receive with another input chosen in Chrome's microphone prompt.
 - Whether the QMX's 120 s CAT timeout works, and whether reading the frequency every 2 s holds it off.
 - Receiving with an antenna.

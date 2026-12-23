@@ -28,17 +28,27 @@ export class TxBanner {
         });
     }
 
-    /** Keeps the banner, with Halt TX, above a phone's keyboard. Most browsers make the page shorter
-        while the keyboard is open (interactive-widget in index.html); Safari on iPhone doesn't. */
+    /** Keeps the banner, with Halt TX, in the part of the page that can be seen: above a phone's
+        keyboard, and inside the visible part, at its normal size, when the page is pinch-zoomed.
+        Most browsers make the page shorter while the keyboard is open (interactive-widget in
+        index.html); Safari on iPhone doesn't. */
     keepInView() {
         const view = window.visualViewport;
         if (!view) return;
         const update = () => {
-            const hidden = view.scale > 1.01 ? 0 : Math.max(0, window.innerHeight - view.height - view.offsetTop);
-            document.documentElement.style.setProperty('--keyboard', `${hidden}px`);
+            const root = document.documentElement;
+            const zoomed = view.scale > 1.01;
+            // Safari's innerHeight is the height of the visible part when the page is zoomed.
+            const height = zoomed ? root.clientHeight : window.innerHeight;
+            root.style.setProperty('--hidden-below', `${Math.max(0, height - view.height - view.offsetTop)}px`);
+            root.classList.toggle('zoomed', zoomed);
+            root.style.setProperty('--view-middle', `${view.offsetLeft + view.width / 2}px`);
+            root.style.setProperty('--view-width', `${view.width}px`);
+            root.style.setProperty('--view-scale', view.scale);
         };
         view.addEventListener('resize', update);
         view.addEventListener('scroll', update);
+        update();
     }
 
     /**

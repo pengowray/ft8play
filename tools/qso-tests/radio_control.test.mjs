@@ -42,6 +42,27 @@ test('VFO B or split: shows the frequency in use, and refuses to transmit', asyn
     assert.equal(port.tx, false);
 });
 
+test('losing the connection during a transmission warns that the radio may still be transmitting', async () => {
+    const cases = [
+        ['receiving', false, async () => {}],
+        ['transmitting', true, (radio) => radio.ptt(true)],
+        // The page notices the lost sound card first, and halts.
+        ['halted just before', true, async (radio) => { await radio.ptt(true); await radio.ptt(false); }],
+        ['stopped long before', false, async (radio) => { await radio.ptt(true); await radio.ptt(false); radio.keyedUntil -= 1000; }],
+    ];
+    for (const [name, warns, before] of cases) {
+        const { port, radio } = await connected();
+        const faults = [];
+        radio.addEventListener('fault', (e) => faults.push(e.detail.message));
+        await before(radio);
+        port.closeReadable();
+        await new Promise((r) => setTimeout(r, 50));
+        assert.equal(radio.connected, false, name);
+        assert.equal(/may still be transmitting/.test(radio.error), warns, name);
+        assert.deepEqual(faults, [radio.error], name);
+    }
+});
+
 test('after a failed write, the next command goes out on the port\'s new stream', async () => {
     const sent = [];
     const stream = (fail) => new WritableStream({ write(bytes) { if (fail) throw new Error('write failed'); sent.push(new TextDecoder().decode(bytes)); } });

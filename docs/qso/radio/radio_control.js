@@ -16,10 +16,13 @@ import { FakeTrusdxPort } from './fake_trusdx.js';
 import { TrusdxStream, PORT_OPTIONS, PORT_SIGNALS, BOOT_MS } from './trusdx_stream.js';
 import { sleep } from '../timers.js';
 
+const UNKEY_MS = 1000; // a command to stop transmitting that was sent this long ago has arrived
+
 const TEXT = {
     noPort: 'No serial port was chosen. Press Connect and choose the radio\'s port.',
     portBusy: 'Could not open the serial port. Close other programs that may be using the port, such as WSJT-X or a (tr)uSDX driver, then try again.',
     lost: 'USB connection to the radio lost. Check that the cable is plugged in and the radio is on, then connect again.',
+    lostInTx: 'Check the radio now: it may still be transmitting, because its USB connection was lost during a transmission. If it is transmitting, turn it off. Then plug the cable in and connect again.',
     noAnswer: 'The (tr)uSDX did not answer or sent no audio. Check that you chose the right serial port and that the radio has firmware 2.00u or later.',
     silent: 'Turn the (tr)uSDX off and on now: it may be stuck transmitting. The radio stopped sending audio, and restarting the audio failed.',
     otherVfo: 'the radio is on VFO B or in split. Switch it to VFO A, then enable transmit again.',
@@ -40,6 +43,9 @@ export class RadioControl extends EventTarget {
         this.laterHz = null;   // frequency chosen during a transmission, set after it
         this.port = null;
         this.pttOn = false;
+        // performance.now() after which the radio has surely stopped transmitting. pttOn is not
+        // enough: if the cable is unplugged, the page can halt before the port reports the loss.
+        this.keyedUntil = 0;
         this.error = '';
     }
 
@@ -90,7 +96,8 @@ export class RadioControl extends EventTarget {
         try {
             this.port = await this.openPort(method, baudRate, portFilters);
             const link = this.link = new SerialLink(this.port);
-            link.onLost = () => { if (this.link === link && !this.connecting) this.lost(TEXT.lost); };
+            this.keyedUntil = 0;
+            link.onLost = () => { if (this.link === link && !this.connecting) this.lost(performance.now() < this.keyedUntil ? TEXT.lostInTx : TEXT.lost); };
             if (method === 'cat') {
                 this.radio = new KenwoodRadio(link);
                 // The radio may still be transmitting after a crash or a lost connection. The first
@@ -207,9 +214,11 @@ export class RadioControl extends EventTarget {
         if (this.method === 'vox' || !this.link) { this.pttOn = on; return; }
         if (on && !this.stream && this.radio?.otherVfo) throw new Error(TEXT.otherVfo);
         this.pttOn = on;
+        if (on) this.keyedUntil = Infinity;
         if (this.stream) await this.stream.key(on);
         else if (this.radio) await this.radio.ptt(on);
         else await this.link.setLine(this.method, on);
+        if (!on) this.keyedUntil = performance.now() + UNKEY_MS;
         if (!on && this.laterHz && this.radio) {
             const hz = this.laterHz;
             this.laterHz = null;
