@@ -38,7 +38,7 @@ export class FakeKenwoodPort {
         this.closeReadable = () => { try { controller.close(); } catch { /* already closed */ } };
     }
 
-    /** The frequency in use: in split, the QMX receives on VFO A and transmits on VFO B. */
+    /** The frequency the radio is receiving or transmitting on. In split it receives on VFO A and transmits on VFO B. */
     get frequency() {
         return this.vfoB || (this.split && this.tx) ? this.vfoBHz : this.vfoAHz;
     }
@@ -65,7 +65,8 @@ export class FakeKenwoodPort {
             case 'IF':
                 // frequency, 5 spaces, RIT +0000, RIT on, XIT on, bank, channel (2), TX, mode,
                 // VFO, scan, split, tone, tone number (2), space
-                return `IF${String(this.frequency).padStart(11, '0')}     +000000000${this.tx ? 1 : 0}${this.mode}${this.vfoB ? 1 : 0}0${this.split ? 1 : 0}000 ;`;
+                // In split, a QMX gives VFO B's frequency here, also while it receives on VFO A.
+                return `IF${String(this.split ? this.vfoBHz : this.frequency).padStart(11, '0')}     +000000000${this.tx ? 1 : 0}${this.mode}${this.vfoB ? 1 : 0}0${this.split ? 1 : 0}000 ;`;
             default: return null;
         }
     }

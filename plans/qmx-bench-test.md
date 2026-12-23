@@ -93,7 +93,20 @@ A HackRF One with a short wire near the dummy load, connected to the same comput
 
 - So the second QMX, its sound card and the page work together. The third to fifth CQs may have been fine too: the RTL-SDR could not hear them.
 - Still not explained: the first two CQs started on the wrong frequency and stopped 3.5 s into the slot. They were sent with VOX and the 20 s CAT timeout both on, soon after split was turned off by command, and possibly with the loose dummy load.
-- **The settings the page now makes (VOX off, CAT timeout on at 20 s) have not been tested with a receiver that can hear the QMX.** Do that before relying on them.
+
+Then with the next version of the page (not published yet), after switching the QMX off and on:
+
+| Test | Result |
+|---|---|
+| Connect with VOX on, IQ mode on, CAT timeout off | The page turned VOX and IQ mode off, and set the timeout to 20 s |
+| **Full CQ on 14.074 MHz with those settings**, after Enable transmit turned split off | **Passed.** Received from about 0.6 to 13.2 s, and decoded with no errors. The strength rose by 4 dB at 3.2 s, reason unknown |
+| Disconnect | The QMX's own VOX, IQ mode and timeout settings were restored |
+| Default audio input chosen in Chrome's microphone prompt | The page received from the QMX's sound card |
+
+- So VOX off with the 20 s timeout is not the cause of the first two failed CQs.
+- In split, with firmware 1_00_026, `IF;` gives VFO B's frequency although the QMX receives on VFO A. The page now reads VFO A's frequency with `FA;` when the radio is in split. This correction was tested with the simulated radio only.
+- On this firmware `FT1;` selects VFO B, as the manual says, and `SP1;` turns split on.
+- The QMX's USB connection failed several times during the session (error -71 in the kernel log), and so did the HackRF's.
 
 ### Still to test
 
@@ -101,7 +114,7 @@ A HackRF One with a short wire near the dummy load, connected to the same comput
 - Starting to receive with another input chosen in Chrome's microphone prompt.
 - Whether the QMX's 120 s CAT timeout works, and whether reading the frequency every 2 s holds it off.
 - Receiving with an antenna.
-- A CQ from the second QMX with the page's own settings (VOX off, CAT timeout 20 s), received with the HackRF.
+- The dial frequency shown while a QMX is in split, on a real QMX.
 - The second QMX on 10 m, received with the HackRF.
 - A QSO between the two QMXs.
 

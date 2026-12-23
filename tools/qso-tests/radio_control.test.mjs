@@ -79,6 +79,17 @@ test('enabling transmit on VFO B stays on the frequency in use', async () => {
     await radio.disconnect();
 });
 
+test('in split, the dial frequency is the one of VFO A, and enabling transmit keeps it', async () => {
+    const { port, radio } = await connected({ split: true, vfoAHz: 14074000, vfoBHz: 21094600 });
+    assert.equal(radio.frequency, 14074000, 'after connecting');
+    port.split = true;
+    await radio.refresh();
+    assert.equal(radio.frequency, 14074000, 'while in split');
+    await radio.prepareTransmit();
+    assert.deepEqual([port.split, port.vfoAHz, radio.frequency], [false, 14074000, 14074000]);
+    await radio.disconnect();
+});
+
 test('the QMX\'s own settings are restored after a lost connection or a closed page', async () => {
     const before = { Q3: '1', QB: '0', QC: '120', Q9: '1' };
     const saved = {};

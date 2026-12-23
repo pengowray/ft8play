@@ -101,7 +101,10 @@ export class KenwoodRadio {
         this.frequency = Number(body.slice(0, 11));
         this.transmitting = body[26] === '1';
         this.mode = Number(body[27]);
-        this.otherVfo = body[28] === '1' || body[30] === '1';
+        const vfoB = body[28] === '1', split = body[30] === '1';
+        this.otherVfo = vfoB || split;
+        // In split, a QMX receives on VFO A, but gives VFO B's frequency here (seen with firmware 1_00_026).
+        if (split && !vfoB) await this.getFrequency();
         return { frequency: this.frequency, mode: this.mode, transmitting: this.transmitting };
     }
 
