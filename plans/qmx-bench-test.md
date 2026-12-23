@@ -76,7 +76,10 @@ The third CQ, on 28.074 MHz with VOX and IQ mode off and the timeout on, **faile
 - Switching the radio off and on restored split, VOX, IQ mode and the timeout to its own settings, so it had not saved the page's changes.
 - Its Diagnostics screen (Hardware tests in its terminal), read while receiving, showed no fault: supply 9.1 V, 3.34 V and 4.99 V supplies OK, transmitter enabled on 20 m.
 - The fourth CQ, on 28.074 MHz after the restart, with split, VOX, IQ mode and the timeout off, **failed** too. The QMX answered `TQ1;` (transmitting) at 1.5, 3, 6 and 10 s, but the RTL-SDR received no FT8 signal between 27.4 and 29.4 MHz.
-- Next: transmit for 2 to 3 s from the Diagnostics screen, which needs no audio or commands from the page and shows output power, SWR and the power amplifier's voltage. That screen has no SWR protection, so check the dummy load first.
+- A plain carrier on 28.074 MHz from the Diagnostics screen, without audio from the page: the QMX measured 2.4 W, SWR 1.27 and 7.7 V at the power amplifier. It stopped by itself within 0.8 s.
+- **The RTL-SDR did not receive that carrier either**, only the switching noise, which lasted about 0.5 s. So its recordings do not show whether the third and fourth CQs were transmitted.
+- The dummy load felt slightly loose. A loose connector can radiate much more than a tight one, which could be why only the first two CQs were received strongly. It does not explain why both signals started on the wrong frequency and stopped 3.5 s into the slot.
+- Next: tighten the dummy load, put the RTL-SDR's antenna beside it, check that a carrier or CQ is received, and only then judge the QMX. The power meter on its display is a second check.
 
 ### Still to test
 
