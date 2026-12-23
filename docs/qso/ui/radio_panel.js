@@ -110,7 +110,8 @@ export function connectPtt({ transmitter, radio, testMode, halt, onError }) {
     // Closing the page during a transmission: halt it, and have the browser ask before closing.
     // The page is paused while the browser asks, so the normal unkeying may not run, but the
     // audio already sent plays out. If the user leaves, pagehide sends RX; after that pause, which
-    // a (tr)uSDX needs (see trusdx_stream.js). Not yet tested with a real browser close or radio.
+    // a (tr)uSDX needs (see trusdx_stream.js). Halting when Chrome asks was
+    // tested with a QMX (plans/qmx-bench-test.md); sending RX from pagehide was not.
     window.addEventListener('beforeunload', (e) => {
         if (!radio.pttOn) return;
         halt();
