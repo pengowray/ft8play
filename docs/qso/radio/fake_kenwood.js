@@ -10,6 +10,7 @@ export class FakeKenwoodPort {
         this.mode = 2;
         this.tx = false;
         this.vfoB = false;
+        this.split = false;
         this.log = [];          // commands received, in order
         this.signals = {};
         const encoder = new TextEncoder();
@@ -44,6 +45,9 @@ export class FakeKenwoodPort {
             case 'FA':
                 if (arg) { this.frequency = Number(arg); return null; }
                 return `FA${String(this.frequency).padStart(11, '0')};`;
+            case 'FR': if (arg === '0') this.vfoB = this.split = false; return null;
+            case 'QB': if (arg) this.timeoutOn = arg === '1'; return null;
+            case 'QC': if (arg) this.timeoutS = Number(arg); return null;
             case 'MD':
                 if (arg) { this.mode = Number(arg); return null; }
                 return `MD${this.mode};`;
@@ -52,7 +56,7 @@ export class FakeKenwoodPort {
             case 'IF':
                 // frequency, 5 spaces, RIT +0000, RIT on, XIT on, bank, channel (2), TX, mode,
                 // VFO, scan, split, tone, tone number (2), space
-                return `IF${String(this.frequency).padStart(11, '0')}     +000000000${this.tx ? 1 : 0}${this.mode}${this.vfoB ? 1 : 0}00000 ;`;
+                return `IF${String(this.frequency).padStart(11, '0')}     +000000000${this.tx ? 1 : 0}${this.mode}${this.vfoB ? 1 : 0}0${this.split ? 1 : 0}000 ;`;
             default: return null;
         }
     }

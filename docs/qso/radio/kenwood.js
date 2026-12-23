@@ -6,6 +6,10 @@
 
 export const MODE = { LSB: 1, USB: 2, CW: 3, FSK: 6 };
 
+// Time without a CAT command after which a transmitting QMX goes back to receive. Longer than an
+// FT8 message (12.6 s), because the page sends no commands during one.
+const QMX_TIMEOUT_S = 20;
+
 export class KenwoodRadio {
     /** @param {import('./serial_link.js').SerialLink} link */
     constructor(link) {
@@ -29,7 +33,12 @@ export class KenwoodRadio {
             return model;
         }
         this.model = id === 'ID020;' ? 'Kenwood TS-480 compatible' : id.slice(2, -1);
-        if (await this.isQmx()) this.model = 'QRP Labs QMX';
+        if (await this.isQmx()) {
+            this.model = 'QRP Labs QMX';
+            // If the cable is unplugged during a transmission, the QMX goes back to receive by
+            // itself. Until it is switched off, not saved in the radio.
+            await this.link.send(`QC${QMX_TIMEOUT_S};QB1;`);
+        }
         await this.readStatus();
         return this.model;
     }
@@ -54,6 +63,16 @@ export class KenwoodRadio {
         return { frequency: this.frequency, mode: this.mode, transmitting: this.transmitting };
     }
 
+    /**
+     * Receives and transmits on VFO A, if the radio is on VFO B or in split. FA; sets VFO A only.
+     * On a QMX, FR0; alone does it; a TS-480 has separate commands for receive and transmit.
+     */
+    async useVfoA() {
+        if (!this.otherVfo) return;
+        await this.link.send('FR0;FT0;');
+        await this.readStatus();
+    }
+
     async getFrequency() {
         const r = await this.link.request('FA;');
         this.frequency = Number(r.slice(2, -1));
@@ -62,6 +81,7 @@ export class KenwoodRadio {
 
     async setFrequency(hz) {
         await this.link.send(`FA${String(Math.round(hz)).padStart(11, '0')};`);
+        await this.useVfoA();
         this.frequency = await this.getFrequency();
         return this.frequency;
     }

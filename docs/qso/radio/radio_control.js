@@ -25,7 +25,7 @@ const TEXT = {
     lostInTx: 'Check the radio now: it may still be transmitting, because its USB connection was lost during a transmission. If it is transmitting, turn it off. Then plug the cable in and connect again.',
     noAnswer: 'The (tr)uSDX did not answer or sent no audio. Check that you chose the right serial port and that the radio has firmware 2.00u or later.',
     silent: 'Turn the (tr)uSDX off and on now: it may be stuck transmitting. The radio stopped sending audio, and restarting the audio failed.',
-    otherVfo: 'the radio is on VFO B or in split. Switch it to VFO A, then enable transmit again.',
+    otherVfo: 'the radio is on VFO B or in split. Choose a dial frequency on this page, or switch the radio to VFO A, then enable transmit again.',
     txRejected: 'Transmission stopped: the (tr)uSDX rejected the transmit audio. Try again, and if the error repeats, turn the radio off and on.',
 };
 
@@ -103,6 +103,7 @@ export class RadioControl extends EventTarget {
                 // The radio may still be transmitting after a crash or a lost connection. The first
                 // ';' ends a command that was cut off.
                 await Promise.all([link.send(';RX;'), this.radio.connect()]);
+                await this.radio.useVfoA();
                 await this.setDigitalMode();
             } else if (method === 'trusdx') {
                 await this.connectTrusdx(link);

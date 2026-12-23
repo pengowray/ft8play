@@ -42,6 +42,30 @@ test('VFO B or split: shows the frequency in use, and refuses to transmit', asyn
     assert.equal(port.tx, false);
 });
 
+test('a QMX is told to stop transmitting by itself if commands stop, after longer than one message', async () => {
+    const { port, radio } = await connected();
+    assert.equal(port.timeoutOn, true);
+    assert.ok(port.timeoutS > 14 && port.timeoutS <= 30);
+    await radio.disconnect();
+});
+
+test('connecting, and choosing a dial frequency, switch the radio to VFO A without split', async () => {
+    for (const state of [{ vfoB: true }, { split: true }]) {
+        const { port, radio } = await connected(state);
+        assert.deepEqual([port.vfoB, port.split, radio.radio.otherVfo], [false, false, false]);
+        Object.assign(port, state); // changed on the radio
+        await radio.refresh();
+        assert.equal(radio.radio.otherVfo, true);
+        await radio.setFrequency(14074000);
+        assert.deepEqual([port.vfoB, port.split, radio.radio.otherVfo], [false, false, false]);
+        assert.equal(radio.frequency, 14074000);
+        await radio.disconnect();
+    }
+    const { port, radio } = await connected();
+    assert.ok(!port.log.includes('FR0;'), 'nothing is sent to a radio that is on VFO A already');
+    await radio.disconnect();
+});
+
 test('losing the connection during a transmission warns that the radio may still be transmitting', async () => {
     const cases = [
         ['receiving', false, async () => {}],
