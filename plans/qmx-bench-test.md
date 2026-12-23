@@ -162,3 +162,7 @@ Noise in the audio and peak input level by receive gain:
 Up to 40 dB the noise doesn't change, so it comes from the HackRF's sampling and would hide weak signals. The page's default gain is now 60 dB.
 
 Not tested yet: decoding a real signal with the HackRF as the page's receiver, and transmitting from the page with the HackRF.
+
+The transmit test was skipped, because the QMX that should receive it wasn't connected. To do it later: dummy load on the HackRF, the QMX's wire wrapped around it, the QMX receiving in a second tab, one CQ from the page at 40 dB TX gain.
+
+The HackRF's USB connection was interrupted twice at 21:48 local time. The page showed the error, and receiving started again without choosing the device.
