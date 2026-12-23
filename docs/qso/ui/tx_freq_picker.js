@@ -42,6 +42,12 @@ export class TxFreqPicker {
         this.render();
     }
 
+    /** Whether other stations were received on my transmit frequency in one slot. */
+    occupiedIn(slot) {
+        const received = this.waterfall.history.recentSlots(3).filter((s) => s.key === slot);
+        return isOccupied(this.input(received), this.qso.txFreqHz);
+    }
+
     pick(hz) {
         const from = this.qso.txFreqHz;
         this.clicked = hz !== from;
@@ -49,14 +55,17 @@ export class TxFreqPicker {
         else this.showMessage('');
     }
 
+    /** Returns the text of the result, which is also shown below the waterfall; or null. */
     find() {
         const from = this.qso.txFreqHz;
         const found = findClearTxFreq({ ...this.input(this.slots().toFind), current: from });
-        if (!found) return;
+        if (!found) return null;
         this.clicked = false;
-        if (found.hz === from) this.showMessage(TEXT[found.result === 'busy' ? 'busyKept' : 'kept'](from));
-        else this.set(found.hz, TEXT[found.result](found.hz));
+        const text = TEXT[found.hz === from && found.result === 'busy' ? 'busyKept' : found.result](found.hz);
+        if (found.hz === from) this.showMessage(text);
+        else this.set(found.hz, text);
         this.waterfall.showFreq(found.hz);
+        return text;
     }
 
     slots() {
@@ -116,6 +125,6 @@ export class TxFreqPicker {
         this.occupied = occupied;
         $('tx-find').classList.toggle('primary', occupied);
         this.waterfall.setTxOccupied(occupied, occupantOf(inMySlots, hz));
-        this.transmit.setTxOccupied(occupied);
+        this.transmit.setTxOccupied(occupied, occupantOf(inMySlots, hz));
     }
 }

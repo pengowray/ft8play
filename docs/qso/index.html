@@ -45,6 +45,7 @@
 <div id="tx-banner" class="tx-banner" role="status" hidden>
     <strong id="tx-banner-label"></strong> <span><span id="tx-banner-text"></span><span id="tx-banner-freq"></span></span> <span id="tx-banner-left"></span>
     <button type="button" class="halt" data-halt title="Stops sending at once; press Enable transmit to continue. Shortcut: Esc">Halt TX</button>
+    <button type="button" id="tx-banner-show" hidden>Transmit panel</button>
 </div>
 
 <main>
@@ -121,7 +122,7 @@
         </div>
         <details class="wf-help" open>
             <summary>How to use the waterfall</summary>
-            <p class="help">Audio frequency increases from left to right. The newest row is at the top, with a new row every 0.16 s. Brighter means a stronger signal. Horizontal lines mark the start of each 15 s slot. Decoded signals are labelled with their messages if there is room. On a narrow screen, only CQ messages, messages to you and your own transmissions are labelled. Zoom in to see the other labels.</p>
+            <p class="help">Audio frequency increases from left to right. The newest row is at the top, with a new row every 0.16 s. Brighter means a stronger signal. Horizontal lines mark the start of each 15 s slot. Decoded signals are labelled with their messages if there is room.</p>
             <p class="help">Click or tap the waterfall to set your TX frequency. Choose a spot with no other signals in the 50 Hz to its right, or press “Set TX to clear spot”.</p>
             <p class="help">Scroll or pinch to zoom the frequency axis; Alt+scroll (Option+scroll on a Mac) zooms the time axis. Drag sideways to move along the frequency axis, or drag up to see earlier slots. Double-click to reset the view.</p>
         </details>
@@ -167,7 +168,7 @@
         </div>
         <p id="qso-state" class="qso-state">Not in a QSO</p>
         <button type="button" id="tx-enable" class="tx-enable"><span id="tx-enable-text">Enable transmit</span><small id="tx-enable-to"></small></button>
-        <p id="tx-status" class="tx-status"></p>
+        <p id="tx-status" class="tx-status" tabindex="-1"></p>
         <div class="qso-actions">
             <button type="button" id="call-cq">Call CQ</button>
             <button type="button" id="stop-qso" hidden></button>
@@ -186,6 +187,7 @@
                 <option value="odd">Odd slots (:15, :45)</option>
             </select></label>
             <label title="Receives in the skipped slot to check whether the TX frequency is occupied.">After every 5 CQs, skip 1 and listen <input type="checkbox" id="cq-listen" checked></label>
+            <label class="sub-option">Pause CQ if TX frequency is occupied <input type="checkbox" id="cq-pause"></label>
             <label id="tx-output-field">Audio output <select id="tx-output"><option value="">Default output</option></select></label>
             <label>Output level <span class="tx-level"><input type="range" id="tx-level" min="0" max="1" step="0.05" value="0.5"> <output id="tx-level-value" for="tx-level"></output></span></label>
         </div>

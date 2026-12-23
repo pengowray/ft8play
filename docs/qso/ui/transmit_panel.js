@@ -10,6 +10,7 @@ import { senderOf } from '../../ft8_parts.js';
 import { utcTime } from '../band_activity.js';
 import { $, store } from './dom.js';
 
+const RESULT_MS = 10000; // how long the result of Set TX to clear spot is shown
 const BANNER_AFTER_MS = 2000; // the banner stays this long after transmit is turned off
 
 // Short enough for one line with a callsign of up to 8 characters, or the buttons below move when
@@ -54,12 +55,13 @@ export class TransmitPanel {
      *          qso: import('../qso_controller.js').QsoController, radio: import('../radio/radio_control.js').RadioControl,
      *          testMode: () => boolean, waterfall: import('../waterfall.js').Waterfall,
      *          onError: (message: string) => void, onAnswerChange: (answer: object) => void,
-     *          onDeselect: () => void}} options
+     *          onDeselect: () => void, onSetClear: () => string|null}} options
      *   onAnswerChange: the Answer button for the selected message (see BandActivity.setAnswer)
+     *   onSetClear: moves the transmit frequency to a clear spot, and returns the text of the result
      *   onDeselect: the selected message's QSO is complete, so it is no longer selected
      */
-    constructor({ clock, transmitter, qso, radio, testMode, waterfall, onError, onAnswerChange, onDeselect }) {
-        Object.assign(this, { clock, transmitter, qso, radio, testMode, waterfall, onError, onAnswerChange, onDeselect });
+    constructor({ clock, transmitter, qso, radio, testMode, waterfall, onError, onAnswerChange, onDeselect, onSetClear }) {
+        Object.assign(this, { clock, transmitter, qso, radio, testMode, waterfall, onError, onAnswerChange, onDeselect, onSetClear });
         this.selectedDecode = null;
         this.answered = null; // the last decode answered
         this.bannerUntil = 0; // performance.now() when the banner goes
@@ -101,7 +103,16 @@ export class TransmitPanel {
         listen.addEventListener('change', () => {
             store.set('cqListen', listen.checked ? 'on' : 'off');
             qso.listenBetweenCqs = listen.checked;
+            pause.disabled = !listen.checked;
             this.render();
+        });
+        const pause = $('cq-pause'); // decided from the slot without a CQ, so only together with listening
+        pause.checked = store.get('cqPause', 'off') === 'on';
+        pause.disabled = !listen.checked;
+        qso.pauseCqIfOccupied = pause.checked;
+        pause.addEventListener('change', () => {
+            store.set('cqPause', pause.checked ? 'on' : 'off');
+            qso.pauseCqIfOccupied = pause.checked;
         });
 
         $('tx-output').addEventListener('change', async (e) => {
@@ -131,9 +142,11 @@ export class TransmitPanel {
     get txEven() { return $('tx-parity').value === 'even'; }
 
     /** Marks the transmit frequency as used by other stations. */
-    setTxOccupied(occupied) {
+    setTxOccupied(occupied, by = null) {
         this.txOccupied = occupied;
+        this.txOccupant = by;
         this.renderSettingsSummary();
+        if (this.qso.cqPaused) this.render();
     }
 
     async fillOutputList() {
@@ -175,6 +188,7 @@ export class TransmitPanel {
         });
         $('call-cq').addEventListener('click', () => qso.callCq({ even: $('tx-parity').value === 'even' }));
         $('answer').addEventListener('click', () => this.answerSelected());
+        $('tx-banner-show').addEventListener('click', () => $('tx-enable').scrollIntoView({ block: 'center', behavior: 'smooth' }));
         $('stop-qso').addEventListener('click', () => qso.stopQso());
         document.querySelectorAll('[data-halt]').forEach((b) => b.addEventListener('click', () => this.halt()));
         document.addEventListener('keydown', (e) => {
@@ -215,6 +229,17 @@ export class TransmitPanel {
         this.qso.halt();
     }
 
+    /** Set TX to clear spot, here as well: the button and its result can be out of view. */
+    setClearLink() {
+        const button = Object.assign(document.createElement('button'), { type: 'button', className: 'link', textContent: 'Set TX to clear spot' });
+        button.addEventListener('click', () => {
+            this.result = this.onSetClear();
+            this.resultUntil = performance.now() + RESULT_MS;
+            $('tx-status').focus({ preventScroll: true }); // the link is replaced by the result
+        });
+        return button;
+    }
+
     /** A decoded message chosen in Band activity (null to clear). */
     select(decode) {
         this.selectedDecode = decode;
@@ -246,7 +271,7 @@ export class TransmitPanel {
         if (seq?.gaveUp) state = seq.dxCall ? `No reply from ${seq.dxCall}; stopped calling` : 'No reply to CQ; stopped calling';
         if (qso.next && !qso.enabled) {
             // Nothing is being sent, so don't say "calling".
-            if (qso.state === STATE.CQ) state = 'CQ ready to send';
+            if (qso.state === STATE.CQ) state = !qso.cqPaused ? 'CQ ready to send' : this.txOccupied ? 'CQ paused: TX frequency is occupied' : 'CQ paused';
             if (qso.state === STATE.CALLING) {
                 const { key } = qso.next; // another message than the first call was chosen from the list
                 state = key === 'tx6' ? 'CQ ready to send' : `${key === 'tx1' ? 'Call' : 'Message'} to ${seq.dxCall} ready to send`;
@@ -339,11 +364,15 @@ export class TransmitPanel {
         // a little longer, so that a second press doesn't land on what is behind it.
         if (sending || qso.enabled) this.bannerUntil = performance.now() + BANNER_AFTER_MS;
         const banner = $('tx-banner');
-        banner.hidden = performance.now() >= this.bannerUntil;
+        const paused = qso.cqPaused; // the user has to decide, and the panel may be out of view
+        banner.hidden = !paused && performance.now() >= this.bannerUntil;
+        document.querySelector('.tx-banner .halt').hidden = paused;
+        $('tx-banner-show').hidden = !paused;
         if (!banner.hidden) {
             banner.dataset.state = sending ? 'sending' : qso.enabled ? 'waiting' : 'off';
             const next = qso.nextTxTime;
             const [label, text] = sending ? [test ? 'Test mode: sending' : 'Transmitting', tx.sent]
+                : paused ? ['CQ paused', `TX ${qso.txFreqHz} Hz ${!this.txOccupied ? 'is no longer occupied' : this.txOccupant ? `occupied by ${this.txOccupant}` : 'is occupied'}`]
                 : !qso.enabled ? ['Transmit off', '']
                 : [test ? 'Test mode: waiting' : 'Waiting to transmit', next == null ? '' : `Next TX at ${utcTime(next)} UTC`];
             $('tx-banner-label').textContent = label;
@@ -356,11 +385,15 @@ export class TransmitPanel {
 
         // Why nothing is sent, or how to stop.
         const blocker = qso.enabled ? null : qso.blocker();
+        const setClear = qso.cqPaused && this.txOccupied && !$('tx-find').disabled;
+        if (qso.enabled || performance.now() > this.resultUntil) this.result = null;
         const status = blocker ? `missing ${blocker}`
+            : this.result ? this.result
+            : setClear ? 'set clear'
             : qso.enabled ? 'To stop, press Halt TX.'
             : qso.next ? 'Transmit is off' : 'Transmit is off: no message to send';
         if (status === this.status) return; // so that the link isn't replaced while it is being pressed
         this.status = status;
-        $('tx-status').replaceChildren(blocker ? blockerLink(blocker, 'transmit') : status);
+        $('tx-status').replaceChildren(blocker ? blockerLink(blocker, 'transmit') : status === 'set clear' ? this.setClearLink() : status);
     }
 }

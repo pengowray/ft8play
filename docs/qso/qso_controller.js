@@ -18,13 +18,16 @@ const LATE_START_SECONDS = 1.5;
 
 export class QsoController extends EventTarget {
     /**
-     * @param {{clock: object, transmitter: import('./tx.js').Transmitter, receiving?: () => boolean}} options
+     * @param {{clock: object, transmitter: import('./tx.js').Transmitter, receiving?: () => boolean,
+     *   occupiedIn?: (slot: number) => boolean}} options
+     *   occupiedIn: whether another station was received on my transmit frequency in a slot
      */
-    constructor({ clock, transmitter, receiving = () => false }) {
+    constructor({ clock, transmitter, receiving = () => false, occupiedIn = () => false }) {
         super();
         this.clock = clock;
         this.tx = transmitter;
         this.receiving = receiving;
+        this.occupiedIn = occupiedIn;
         this.myCall = '';
         this.myGrid = '';
         this.txFreqHz = 1500;
@@ -40,6 +43,12 @@ export class QsoController extends EventTarget {
         this.cqsBeforeListening = 5;
         this.cqsInARow = 0;
         this.listenSlot = null;   // the slot index to receive in
+        this.listenedSlot = null; // the latest listenSlot, until it is decoded
+        // Whether to turn transmit off if a station was on my frequency in that slot. The CQ stays
+        // ready. Not again on a frequency where the user went on calling after that.
+        this.pauseCqIfOccupied = false;
+        this.cqPaused = false;
+        this.acceptedHz = null;
         this.log = [];
         this.lastError = '';
 
@@ -67,6 +76,8 @@ export class QsoController extends EventTarget {
 
     setEnabled(on) {
         this.enabled = on && !this.blocker();
+        if (this.enabled && this.cqPaused) this.acceptedHz = this.txFreqHz;
+        this.cqPaused = false;
         if (!this.enabled) { this.restartCqCount(); this.tx.halt(); }
         this.changed();
         if (this.enabled) this.maybeBook();
@@ -106,6 +117,7 @@ export class QsoController extends EventTarget {
     restartCqCount() {
         this.cqsInARow = 0;
         this.listenSlot = null;
+        this.listenedSlot = null;
     }
 
     /** The station of a QSO that has begun (they have answered me) and is not logged yet, or null. */
@@ -123,6 +135,7 @@ export class QsoController extends EventTarget {
     startWith(seq) {
         this.dropQso();
         this.stoppedQso = null;
+        this.acceptedHz = null;
         this.seq = seq;
         this.changed();
         this.maybeBook();
@@ -167,6 +180,7 @@ export class QsoController extends EventTarget {
         // Before halting: onTxDone books the next message if there still is one.
         this.seq = null;
         this.override = null;
+        this.cqPaused = false;
         this.restartCqCount();
         this.tx.halt();
     }
@@ -181,6 +195,7 @@ export class QsoController extends EventTarget {
     halt() {
         // Before halting: while enabled, onTxDone books the message again.
         this.enabled = false;
+        this.cqPaused = false;
         this.restartCqCount();
         this.tx.halt();
         this.changed();
@@ -197,9 +212,22 @@ export class QsoController extends EventTarget {
         }
         this.log.push(...this.takeCompleted());
         this.turnOffIfFinished(before);
+        this.pauseIfOccupied(result.slot);
         this.rebookIfChanged();
         this.changed();
         this.maybeBook();
+    }
+
+    /** After the slot without a CQ is decoded: turns transmitting off if another station was on my frequency. */
+    pauseIfOccupied(slot) {
+        if (this.state !== STATE.CQ) this.cqPaused = false; // a station answered my CQ
+        if (slot !== this.listenedSlot) return;
+        this.listenedSlot = null;
+        if (!this.enabled || !this.pauseCqIfOccupied || !this.listenBetweenCqs || this.state !== STATE.CQ) return;
+        if (this.txFreqHz === this.acceptedHz || !this.occupiedIn(slot)) return;
+        this.enabled = false; // rebookIfChanged() cancels a CQ that is booked but not on air yet
+        this.cqPaused = true;
+        this.restartCqCount();
     }
 
     /**
@@ -215,7 +243,13 @@ export class QsoController extends EventTarget {
 
     /** My transmit audio frequency (the lowest tone). A transmission that has started keeps its own. */
     setTxFreq(hz) {
+        const changed = hz !== this.txFreqHz, wasPaused = this.cqPaused;
         this.txFreqHz = hz;
+        if (changed) {
+            this.cqPaused = false;
+            this.acceptedHz = null;
+            if (wasPaused) this.changed();
+        }
         this.rebookIfChanged();
     }
 
@@ -277,7 +311,7 @@ export class QsoController extends EventTarget {
             this.turnOffIfFinished(before);
             if (this.state === STATE.CQ && ++this.cqsInARow >= this.cqsBeforeListening) {
                 this.cqsInARow = 0;
-                this.listenSlot = tx.slot + 2;
+                this.listenSlot = this.listenedSlot = tx.slot + 2;
             }
         }
         this.changed();

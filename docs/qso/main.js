@@ -32,7 +32,7 @@ const waterfall = new Waterfall(document.querySelector('.waterfall'));
 const transmitter = new Transmitter({ clock });
 // A recording says nothing about who is on my frequency now.
 const receivingNow = () => receive.kind != null && receive.kind !== 'file';
-const qso = new QsoController({ clock, transmitter, receiving: receivingNow });
+const qso = new QsoController({ clock, transmitter, receiving: receivingNow, occupiedIn: (slot) => txFreqPicker.occupiedIn(slot) });
 const radio = new RadioControl({ fake: params.has('fake-radio'), clock });
 const dial = new Dial();
 const logbook = new LogBook();
@@ -44,6 +44,7 @@ const transmit = new TransmitPanel({
     clock, transmitter, qso, radio, testMode, waterfall, onError,
     onAnswerChange: (answer) => bandActivity.setAnswer(answer),
     onDeselect: () => bandActivity.deselect(),
+    onSetClear: () => txFreqPicker.find(),
 });
 const txFreqPicker = new TxFreqPicker({ waterfall, transmit, qso, receiving: () => receive.kind != null });
 const bandActivity = new BandActivity(document.querySelector('.band-activity'), {

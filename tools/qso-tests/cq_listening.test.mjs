@@ -22,12 +22,13 @@ class StubTransmitter extends EventTarget {
     halt() { this.end(true); }
 }
 
-function setUp({ listen = true, receiving = () => true } = {}) {
+function setUp({ listen = true, receiving = () => true, pause = false, occupiedIn } = {}) {
     let now = 0;
     const clock = new SlotClock({ now: () => now });
     const tx = new StubTransmitter();
-    const qso = new QsoController({ clock, transmitter: tx, receiving });
+    const qso = new QsoController({ clock, transmitter: tx, receiving, occupiedIn });
     qso.listenBetweenCqs = listen;
+    qso.pauseCqIfOccupied = pause;
     qso.setStation('K1ABC', 'FN42');
     /** Runs one slot, as on the page: tick 10 times a second, decodes at 14.4 s. Returns what is sent. */
     const runSlot = async (slot, { decodes = [], during } = {}) => {
@@ -98,4 +99,75 @@ test('Halt TX, and choosing a message, start the count again', async () => {
     qso.halt();
     assert.equal(qso.cqsInARow, 0);
     assert.equal(qso.listenSlot, null);
+});
+
+// Slots 12 and 24 are the ones without a CQ.
+async function callUntilPaused(options) {
+    const { qso, runSlot } = setUp({ pause: true, occupiedIn: () => true, ...options });
+    qso.callCq({ even: true });
+    const sent = [];
+    const run = async (from, to) => {
+        sent.length = 0;
+        for (let slot = from; slot <= to; slot++) if (await runSlot(slot)) sent.push(slot);
+        return [...sent];
+    };
+    assert.deepEqual(await run(2, 16), [2, 4, 6, 8, 10]);
+    assert.equal(qso.cqPaused, true);
+    assert.equal(qso.enabled, false);
+    return { qso, run, runSlot };
+}
+
+test('CQ is paused if my frequency is occupied; going on there, it is not paused again', async () => {
+    const { qso, run } = await callUntilPaused();
+    qso.setEnabled(true);
+    assert.equal(qso.cqPaused, false);
+    assert.deepEqual(await run(17, 31), [18, 20, 22, 24, 26, 30]);
+    assert.equal(qso.cqPaused, false);
+});
+
+test('paused, then on another frequency: CQ is paused only if that one is occupied too', async () => {
+    let occupied = true;
+    const { qso, run } = await callUntilPaused({ occupiedIn: () => occupied });
+    qso.setTxFreq(2000);
+    assert.equal(qso.cqPaused, false);
+    assert.equal(qso.enabled, false);
+    qso.setEnabled(true);
+    occupied = false;
+    assert.deepEqual(await run(17, 31), [18, 20, 22, 24, 26, 30]);
+    occupied = true;
+    qso.stopQso();
+    qso.callCq({ even: true });
+    qso.setEnabled(true);
+    assert.deepEqual(await run(32, 48), [32, 34, 36, 38, 40]);
+    assert.equal(qso.cqPaused, true);
+});
+
+test('paused, then a station answers my CQ: no longer paused, and still off', async () => {
+    const { qso, runSlot } = await callUntilPaused();
+    await runSlot(17, { decodes: [decode('K1ABC W9XYZ EN37', -5)] });
+    assert.equal(qso.cqPaused, false);
+    assert.equal(qso.enabled, false);
+});
+
+test('not paused: option off, listening off, or only occupied in other slots', async () => {
+    const never = async (options, expected) => {
+        const { qso, runSlot } = setUp({ pause: true, occupiedIn: () => true, ...options });
+        qso.callCq({ even: true });
+        const sent = [];
+        for (let slot = 2; slot <= 16; slot++) if (await runSlot(slot)) sent.push(slot);
+        assert.deepEqual(sent, expected);
+        assert.equal(qso.cqPaused, false);
+    };
+    await never({ pause: false }, [2, 4, 6, 8, 10, 14, 16]);
+    await never({ listen: false }, [2, 4, 6, 8, 10, 12, 14, 16]);
+    await never({ occupiedIn: (slot) => slot !== 12 }, [2, 4, 6, 8, 10, 14, 16]);
+});
+
+test('occupied, but the fifth CQ was answered: the QSO goes on', async () => {
+    const { qso, runSlot } = setUp({ pause: true, occupiedIn: () => true });
+    qso.callCq({ even: true });
+    for (let slot = 2; slot <= 10; slot++) await runSlot(slot);
+    await runSlot(11, { decodes: [decode('K1ABC W9XYZ EN37', -5)] });
+    assert.equal(await runSlot(12), 'W9XYZ K1ABC -05');
+    assert.equal(qso.enabled, true);
 });

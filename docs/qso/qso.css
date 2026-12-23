@@ -335,6 +335,8 @@ button.halt { font-weight: 700; }
 .tx-settings { display: grid; gap: 8px; }
 .tx-settings label { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 14px; }
 .tx-settings input[type="number"] { width: 6em; }
+.tx-settings .sub-option { padding-left: 20px; }
+.tx-settings .sub-option:has(input:disabled) { color: var(--muted); }
 .tx-level { display: inline-flex; align-items: center; gap: 8px; }
 .tx-level output { min-width: 2.8em; text-align: right; font-variant-numeric: tabular-nums; }
 .tx-test-note { margin: 0 0 10px; padding: 6px 8px; border-radius: 6px; background: var(--test-bg); font-size: 14px; }
