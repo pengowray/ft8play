@@ -305,7 +305,7 @@ export class Waterfall {
             if (y < 0 || y > h + 1) continue;
             ctx.fillStyle = 'rgba(255,255,255,0.45)';
             ctx.fillRect(0, y, w, 1);
-            if (m.label) {
+            if (m.label && y >= 14) { // or its top would be cut off
                 ctx.fillStyle = 'rgba(255,255,255,0.85)';
                 ctx.fillText(m.label, 4, y - 2);
             }
@@ -332,7 +332,7 @@ export class Waterfall {
             const taken = [{ x0: 0, x1: 8 + ctx.measureText(m.label ?? '').width, y0: bottom - 15, y1: bottom }];
             if (txLabel) taken.push(txLabel);
             for (const l of placeLabels(signals, { width: w, top, bottom, taken })) {
-                if (l.y0 < 0) continue; // the end of the slot is above the view
+                if (l.y0 < 0 || l.y1 > h) continue; // the slot is partly out of view, and the label would be cut off
                 ctx.fillStyle = 'rgba(0,0,0,0.6)';
                 ctx.fillRect(l.x0, l.y0, l.x1 - l.x0, LABEL_HEIGHT);
                 ctx.fillStyle = '#ffffff';
