@@ -6,7 +6,8 @@ export class FakeKenwoodPort {
     constructor({ model = 'QMX', firmware = '1_04_010', frequency = 14074000 } = {}) {
         this.model = model;
         this.firmware = firmware;
-        this.frequency = frequency;
+        this.vfoAHz = frequency;
+        this.vfoBHz = 7030000;
         this.mode = 2;
         this.tx = false;
         this.vfoB = false;
@@ -37,6 +38,11 @@ export class FakeKenwoodPort {
         this.closeReadable = () => { try { controller.close(); } catch { /* already closed */ } };
     }
 
+    /** The frequency in use: in split, the QMX receives on VFO A and transmits on VFO B. */
+    get frequency() {
+        return this.vfoB || (this.split && this.tx) ? this.vfoBHz : this.vfoAHz;
+    }
+
     handle(cmd) {
         const name = cmd.slice(0, 2), arg = cmd.slice(2, -1);
         switch (name) {
@@ -44,8 +50,8 @@ export class FakeKenwoodPort {
             case 'OM': return this.model !== 'QMX' ? null : this.firmware === '1_00_027' ? '?;' : 'OMQC;';
             case 'VN': return this.model === 'QMX' ? `VN${this.firmware}QMX;` : null;
             case 'FA':
-                if (arg) { this.frequency = Number(arg); return null; }
-                return `FA${String(this.frequency).padStart(11, '0')};`;
+                if (arg) { this.vfoAHz = Number(arg); return null; }
+                return `FA${String(this.vfoAHz).padStart(11, '0')};`;
             case 'FR': if (arg === '0') this.vfoB = this.split = false; return null;
             case 'Q3': case 'QB': case 'QC': case 'Q9':
                 if (this.model !== 'QMX') return '?;';

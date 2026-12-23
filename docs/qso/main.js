@@ -33,7 +33,8 @@ const transmitter = new Transmitter({ clock });
 // A recording says nothing about who is on my frequency now.
 const receivingNow = () => receive.kind != null && receive.kind !== 'file';
 const qso = new QsoController({ clock, transmitter, receiving: receivingNow, occupiedIn: (slot) => txFreqPicker.occupiedIn(slot) });
-const radio = new RadioControl({ fake: params.has('fake-radio'), clock });
+const fakeRadio = params.has('fake-radio');
+const radio = new RadioControl({ fake: fakeRadio, clock, store: fakeRadio ? null : store });
 const dial = new Dial();
 const logbook = new LogBook();
 

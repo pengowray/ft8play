@@ -24,7 +24,7 @@ export class TxBanner {
             // Escape also closes an open dialog or popover. Then it halts only if a transmission is
             // on or about to start: a dialog blocks the Halt TX button, so Escape has to work.
             const closesSomething = document.querySelector('dialog[open], :popover-open');
-            if (transmitter.current || (qso.enabled && !closesSomething)) qso.halt();
+            if (transmitter.current || ((qso.enabled || qso.enabling) && !closesSomething)) qso.halt();
         });
     }
 

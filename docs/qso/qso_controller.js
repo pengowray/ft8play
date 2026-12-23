@@ -32,6 +32,7 @@ export class QsoController extends EventTarget {
         this.myGrid = '';
         this.txFreqHz = 1500;
         this.enabled = false;
+        this.enabling = null;     // an unfinished enableAfter(); null once it ends or is cancelled
         this.seq = null;
         this.override = null;     // { key, text } chosen by the user instead of the sequencer's next
         this.booked = null;       // slot index of a booked transmission
@@ -74,7 +75,24 @@ export class QsoController extends EventTarget {
         return null;
     }
 
+    /**
+     * Turns transmitting on when prepare() has finished, unless it returned false, or transmitting
+     * was stopped in the meantime.
+     * @param {(cancelled: () => boolean) => Promise<boolean>} prepare
+     */
+    async enableAfter(prepare) {
+        if (this.enabled || this.enabling) return;
+        const request = this.enabling = {};
+        const cancelled = () => this.enabling !== request;
+        try {
+            if (await prepare(cancelled) && !cancelled() && this.next) this.setEnabled(true);
+        } finally {
+            if (!cancelled()) this.enabling = null;
+        }
+    }
+
     setEnabled(on) {
+        this.enabling = null;
         this.enabled = on && !this.blocker();
         if (this.enabled && this.cqPaused) this.acceptedHz = this.txFreqHz;
         this.cqPaused = false;
@@ -172,6 +190,7 @@ export class QsoController extends EventTarget {
     stopQso() {
         this.stoppedQso = this.qsoWith;
         this.enabled = false;
+        this.enabling = null;
         this.dropQso();
         this.changed();
     }
@@ -195,6 +214,7 @@ export class QsoController extends EventTarget {
     halt() {
         // Before halting: while enabled, onTxDone books the message again.
         this.enabled = false;
+        this.enabling = null;
         this.cqPaused = false;
         this.restartCqCount();
         this.tx.halt();

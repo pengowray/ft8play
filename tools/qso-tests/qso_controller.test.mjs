@@ -295,3 +295,23 @@ test('a new TX frequency applies to a booked transmission, but not to one that h
     assert.equal(started.transmitter.current?.freqHz, 1500);
     assert.deepEqual(started.keyed, ['scheduled']);
 });
+
+test('stopping while transmit is being enabled cancels it', async (t) => {
+    for (const stop of ['stopQso', 'halt', null]) {
+        const { qso, transmitter } = await callingCq(t, 300);
+        qso.halt();
+        let ready;
+        const enabled = qso.enableAfter(() => new Promise((r) => { ready = r; }));
+        await qso.enableAfter(() => assert.fail('a second press starts nothing'));
+        if (stop) qso[stop]();
+        ready(true);
+        await enabled;
+        assert.equal(qso.enabled, !stop, String(stop));
+        assert.equal(qso.enabling, null);
+        qso.halt();
+        assert.equal(transmitter.current, null);
+        qso.callCq({ even: true });
+        await qso.enableAfter(async () => false);
+        assert.equal(qso.enabled, false, 'not ready');
+    }
+});

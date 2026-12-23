@@ -30,9 +30,13 @@ const TEXT = {
 };
 
 export class RadioControl extends EventTarget {
-    /** @param {{fake?: boolean, clock?: import('../slot_clock.js').SlotClock}} options clock: for a simulated (tr)uSDX */
-    constructor({ fake = false, clock = null } = {}) {
+    /**
+     * @param {{fake?: boolean, clock?: import('../slot_clock.js').SlotClock, store?: object}} options
+     *   clock: for a simulated (tr)uSDX; store: see KenwoodRadio
+     */
+    constructor({ fake = false, clock = null, store = null } = {}) {
         super();
+        this.store = store;
         this.fake = fake;
         this.clock = clock;
         this.method = 'vox';
@@ -99,7 +103,7 @@ export class RadioControl extends EventTarget {
             this.keyedUntil = 0;
             link.onLost = () => { if (this.link === link && !this.connecting) this.lost(performance.now() < this.keyedUntil ? TEXT.lostInTx : TEXT.lost); };
             if (method === 'cat') {
-                this.radio = new KenwoodRadio(link);
+                this.radio = new KenwoodRadio(link, this.store);
                 // The radio may still be transmitting after a crash or a lost connection. The first
                 // ';' ends a command that was cut off.
                 await Promise.all([link.send(';RX;'), this.radio.connect()]);
@@ -211,7 +215,8 @@ export class RadioControl extends EventTarget {
         try { await (this.stream ? this.radio.getFrequency() : this.radio.readStatus()); this.changed(); } catch { /* try again next time */ }
     }
 
-    /** Call this before transmit is enabled: switches the radio to VFO A if it was changed at the radio. */
+    /** Call this before transmit is enabled: switches the radio to VFO A,
+        on the same frequency, if it was changed at the radio. */
     async prepareTransmit() {
         if (!this.radio || this.stream || this.connecting || this.pttOn) return;
         await this.radio.readStatus();

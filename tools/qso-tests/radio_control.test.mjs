@@ -7,9 +7,9 @@ import { FakeKenwoodPort } from '../../docs/qso/radio/fake_kenwood.js';
 import { perfToDeviceTime } from '../../docs/qso/slot_clock.js';
 
 /** RadioControl connected to a pretend radio that was in the given state. */
-async function connected(state = {}) {
+async function connected(state = {}, store = null) {
     const port = Object.assign(new FakeKenwoodPort({ firmware: '1_00_027' }), state);
-    const radio = new RadioControl({ fake: true });
+    const radio = new RadioControl({ fake: true, store });
     radio.openPort = async () => port;
     await radio.connect('cat');
     return { port, radio };
@@ -66,6 +66,37 @@ test('enabling transmit switches a radio in split to VFO A, on the same dial fre
     await radio.prepareTransmit();
     assert.equal(port.vfoB, true, 'nothing is sent during a transmission');
     await radio.disconnect();
+});
+
+test('enabling transmit on VFO B stays on the frequency in use', async () => {
+    const { port, radio } = await connected();
+    Object.assign(port, { vfoB: true, vfoAHz: 7074000, vfoBHz: 14074000 });
+    await radio.prepareTransmit();
+    assert.equal(radio.frequency, 14074000);
+    await radio.ptt(true);
+    await new Promise((r) => setTimeout(r, 10));
+    assert.deepEqual([port.tx, port.vfoB, port.frequency], [true, false, 14074000]);
+    await radio.disconnect();
+});
+
+test('the QMX\'s own settings are restored after a lost connection or a closed page', async () => {
+    const before = { Q3: '1', QB: '0', QC: '120', Q9: '1' };
+    const saved = {};
+    const store = { get: (key) => saved[key] ?? '', set: (key, value) => { saved[key] = value; } };
+    const first = await connected({ settings: { ...before } }, store);
+    first.port.closeReadable();
+    await new Promise((r) => setTimeout(r, 50));
+    assert.equal(first.radio.connected, false);
+    const second = await connected({ settings: first.port.settings }, store);
+    assert.deepEqual(second.port.settings, { Q3: '0', QB: '1', QC: '20', Q9: '0' });
+    await second.radio.disconnect();
+    assert.deepEqual(second.port.settings, before);
+
+    // Restored once only: these are now the QMX's own settings.
+    const own = { Q3: '0', QB: '1', QC: '20', Q9: '0' };
+    const third = await connected({ settings: { ...own } }, store);
+    await third.radio.disconnect();
+    assert.deepEqual(third.port.settings, own);
 });
 
 test('connecting, and choosing a dial frequency, switch the radio to VFO A without split', async () => {

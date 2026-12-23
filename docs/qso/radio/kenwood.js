@@ -18,10 +18,19 @@ const QMX_SETTINGS = [
     'Q90;',
 ];
 
+const setVfoA = (hz) => `FA${String(Math.round(hz)).padStart(11, '0')};`;
+
+const SAVED_SETTINGS = 'qmxSettings'; // key in the store
+
 export class KenwoodRadio {
-    /** @param {import('./serial_link.js').SerialLink} link */
-    constructor(link) {
+    /**
+     * @param {import('./serial_link.js').SerialLink} link
+     * @param {{get: (key: string) => string, set: (key: string, value: string) => void}|null} [store]
+     *   keeps a QMX's earlier settings, in case the page closes or the cable is unplugged before they are restored
+     */
+    constructor(link, store = null) {
         this.link = link;
+        this.store = store;
         this.model = '';
         this.frequency = null;
         this.mode = null;
@@ -51,19 +60,29 @@ export class KenwoodRadio {
     }
 
     async changeQmxSettings() {
+        const toSend = [];
         for (const wanted of QMX_SETTINGS) {
             const name = wanted.slice(0, 2);
             const before = await this.link.request(`${name};`, { timeoutMs: 400 }).catch(() => '');
             if (Number(before.slice(2, -1)) === Number(wanted.slice(2, -1)) && before.startsWith(name)) continue;
             if (new RegExp(`^${name}\\d+;$`).test(before)) this.changedSettings.push(before);
-            await this.link.send(wanted);
+            toSend.push(wanted);
         }
+        if (!toSend.length) {
+            // Probably still set by this page, from a connection that ended without Disconnect.
+            this.changedSettings = this.store?.get(SAVED_SETTINGS).match(/Q[3BC9]\d+;/g) ?? [];
+            return;
+        }
+        this.store?.set(SAVED_SETTINGS, this.changedSettings.join(''));
+        for (const command of toSend) await this.link.send(command);
     }
 
     /** Sets the QMX's settings back, for other programs. Call it when the radio is receiving. */
     async restoreSettings() {
         const commands = this.changedSettings.splice(0).join('');
-        if (commands) await this.link.send(commands);
+        if (!commands) return;
+        await this.link.send(commands);
+        this.store?.set(SAVED_SETTINGS, '');
     }
 
     async isQmx() {
@@ -87,12 +106,13 @@ export class KenwoodRadio {
     }
 
     /**
-     * Receives and transmits on VFO A, if the radio is on VFO B or in split. FA; sets VFO A only.
-     * On a QMX, FR0; alone does it; a TS-480 has separate commands for receive and transmit.
+     * Receives and transmits on VFO A, if the radio is on VFO B or in split. VFO A is set to hz
+     * first: its own frequency can be on another band than the one the radio is receiving.
+     * On a QMX, FR0; alone switches to VFO A; a TS-480 has separate commands for receive and transmit.
      */
-    async useVfoA() {
+    async useVfoA(hz = this.frequency) {
         if (!this.otherVfo) return;
-        await this.link.send('FR0;FT0;');
+        await this.link.send(`${setVfoA(hz)}FR0;FT0;`);
         await this.readStatus();
     }
 
@@ -103,8 +123,8 @@ export class KenwoodRadio {
     }
 
     async setFrequency(hz) {
-        await this.link.send(`FA${String(Math.round(hz)).padStart(11, '0')};`);
-        await this.useVfoA();
+        if (this.otherVfo) await this.useVfoA(hz);
+        else await this.link.send(setVfoA(hz));
         this.frequency = await this.getFrequency();
         return this.frequency;
     }

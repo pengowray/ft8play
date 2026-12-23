@@ -204,32 +204,34 @@ export class TransmitPanel {
 
     setUpButtons() {
         const { transmitter, qso } = this;
-        $('tx-enable').addEventListener('click', async () => {
-            if (qso.enabled) return; // "Transmit enabled" is a state; Halt TX turns it off
+        // While enabled, a press does nothing: "Transmit enabled" is a state, and Halt TX turns it off.
+        $('tx-enable').addEventListener('click', () => qso.enableAfter(async (cancelled) => {
             if (transmitter.output === SOUND_CARD) {
                 if (this.choosesQmxOutput && !$('tx-output').value) {
                     this.onError('Transmit not enabled: the page could not find the QMX\'s audio output. Choose QMX under Receive from and press Start receiving, or choose the QMX in the Audio output list in the transmit settings.');
                     $('tx-output').closest('details').open = true;
                     $('tx-output').focus();
-                    return;
+                    return false;
                 }
                 try {
                     await transmitter.ensureAudio();
                 } catch (err) {
-                    this.onError(`Audio output failed, transmit not enabled: ${err.message}`);
-                    return;
+                    if (!cancelled()) this.onError(`Audio output failed, transmit not enabled: ${err.message}`);
+                    return false;
                 }
             }
             if (!this.testMode()) {
+                const { link } = this.radio;
                 try {
                     await this.radio.prepareTransmit();
                 } catch (err) {
-                    this.onError(`Radio: ${err.message}. Transmit not enabled.`);
-                    return;
+                    // If the radio was disconnected, the page has said so already.
+                    if (!cancelled() && this.radio.link === link) this.onError(`Radio: ${err.message}. Transmit not enabled.`);
+                    return false;
                 }
             }
-            qso.setEnabled(true);
-        });
+            return true;
+        }));
         $('call-cq').addEventListener('click', () => qso.callCq({ even: $('tx-parity').value === 'even' }));
         $('answer').addEventListener('click', () => this.answerSelected());
         $('stop-qso').addEventListener('click', () => qso.stopQso());
