@@ -36,15 +36,24 @@ The page's own radio and transmit code (`RadioControl`, `TrusdxStream`, `Transmi
 | Halted after 1 s | 0.47 s |
 | Halted after 5 s | 0.46 s |
 | Full message, 13.2 s | 0.22 s |
-| "CQ VK3PGO", 13.2 s, sent twice | 0.22 s both times |
+| "CQ VK3PGO", 13.2 s, sent four times | 0.22 s each time |
 
 - The radio accepted the audio: it sent no `E;` replies. It stopped sending receive audio during each transmission.
 - After each transmission, the radio's `IF;` reply said it was receiving, and streaming did not need another restart.
 - Receive audio returned right after `RX;`, about 80 ms before the page sent `UA2;`. This firmware restarts streaming without `UA2;`.
 - After a halt, the radio transmits for about 0.45 s more: the page lets the audio already sent finish (up to 0.25 s), then waits 0.2 s before `RX;`.
 - Receive samples dipped to 83 after each transmission, from the usual 127 or 128. This is probably a click as the radio switches to receive.
-- Not measured: whether the radio put out power, how much, and the frequency, timing and quality of the transmitted signal.
-- An RTL-SDR without an antenna, about 2 m away, did not detect the two CQs at harmonics of the signal between 56 and 113 MHz. This says nothing about the radio, because the same RTL-SDR did not receive FM broadcast stations either. It needs a short wire as an antenna.
+- Not measured: output power, and the exact frequency and quality of the transmitted signal on 40 m.
+
+### Signal heard by an RTL-SDR
+
+The RTL-SDR was about 2 m from the radio, with a short wire as its antenna. It cannot tune to 40 m with the Linux kernel driver, so it received harmonics of the signal.
+
+- During a CQ, signals rose by 15 to 26 dB at the 8th, 9th, 10th, 11th, 12th and 16th harmonics. The radio transmits.
+- All 79 tones of a CQ recorded at the 11th harmonic (77.85 MHz) matched "CQ VK3PGO", and the page's decoder read the message from them.
+- The message started 0.52 s after the start of the slot (expected: 0.50 s). The measurement is accurate to about 0.1 s.
+- At the 11th harmonic there are several copies of the signal about 890 Hz apart. A harmonic exaggerates this kind of distortion, so the copies should be much weaker on 40 m. Check with a receiver on 40 m (part 2, step 5).
+- Without the wire, the RTL-SDR heard neither the radio nor FM broadcast stations.
 
 ### Page in Chrome
 
