@@ -10,7 +10,7 @@ import { RadioControl } from '../../radio/radio_control.js';
 const PORT_FILTERS = [{ usbVendorId: 0x0483 }]; // STMicroelectronics, the QMX's processor
 
 const TEXT = {
-    help: 'Receive audio, transmit audio and radio control for a QRP Labs QMX, over one USB cable. When you press Start receiving, the browser asks for the serial port (if it lists more than one for the QMX, choose the first), then for microphone permission, which it needs for the QMX\'s audio.',
+    help: 'Receive audio, transmit audio and radio control for a QRP Labs QMX, over one USB cable. When you press Start receiving, the browser asks for a serial port, then for a microphone, because it treats the QMX\'s audio as a microphone. Choose the QMX each time. If it has more than one serial port, choose the first.',
     connecting: 'Connecting to the QMX',
     noPort: 'No serial port chosen. Press Start receiving again and choose the QMX\'s port in the browser\'s list.',
     noAnswer: 'The QMX did not answer. Check that the QMX is on, then press Start receiving again. If the browser lists more than one port for the QMX, choose the first.',

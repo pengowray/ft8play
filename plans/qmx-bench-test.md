@@ -6,7 +6,7 @@ Tests of the [QSO page](https://ft8play.pengowray.com/qso/) with a QRP Labs QMX 
 
 ### Receive and commands
 
-2026-12-23, first QMX, firmware 1_00_027, on Linux, without transmitting. Scripts read the serial port and the sound card directly. The QSO page itself has not been tried with a QMX.
+2026-12-23, first QMX, firmware 1_00_027, on Linux, without transmitting. Scripts read the serial port and the sound card directly.
 
 - The QMX appears as one serial port and a sound card with 48 kHz, 24-bit stereo input and output.
 - It answers `ID;` with `ID020;` and `VN;` with `VN1_00_027QMX;`. It answers `OM;` with `?;`, so the page did not recognise it as a QMX and would have set upper sideband instead of Digi mode. The page now also checks `VN;`.
@@ -29,9 +29,24 @@ Tests of the [QSO page](https://ft8play.pengowray.com/qso/) with a QRP Labs QMX 
 - The computer's own volume for the QMX counts too. It was 40% (-24 dB) on this computer, which would have stopped the page from transmitting a signal. The script was not affected, because it bypassed that volume. The page can't read the volume, so its help text says to set it to 100%.
 - Not measured: output power, signal quality on 40 m.
 
+### The page in Chrome
+
+2026-12-23, first QMX, Chrome 159 on Linux, same radio setup, TX frequency 1,560 Hz. The QMX was chosen under Receive from. A script in the page pressed Call CQ, Enable transmit and Halt TX, and turned transmit off after each test.
+
+| Test | Result |
+|---|---|
+| Start receiving | The page recognised the QMX, received its audio and chose its sound card for transmitting. The page tuned it from 3.572 to 7.074 MHz |
+| One full CQ, "CQ VK3PGO QF22" | On the air from 0.66 to 13.27 s into the slot with no gaps. The page's decoder read the RTL-SDR's recording with no errors. The QMX confirmed receive 0.1 s after the page's stop command |
+| Halt TX, 4 s into the audio | Signal stopped after 3.97 s and did not come back. The QMX confirmed receive 0.1 s after Halt TX |
+
+- Received at 7,075,610 Hz, again 50 Hz above the intended frequency.
+- Chrome's microphone prompt lets the user choose an input, and it did not start on the QMX. The page only uses that prompt to get permission, then opens the input named QMX itself, so another choice should also work. Not tested: the user chose the QMX.
+- After an update, Chrome ran the new page with an old copy of one script (GitHub Pages lets browsers keep files for 10 minutes). Reload with Ctrl+Shift+R before testing a new version.
+
 ### Still to test
 
-- The page in Chrome with a QMX: choose QMX under Receive from, press Start receiving, call CQ, Halt TX, Escape, close the tab, unplug the cable.
+- The page in Chrome with a QMX: during a transmission, press Escape, close the tab, and unplug the cable.
+- Starting to receive with another input chosen in Chrome's microphone prompt.
 - Whether the QMX's 120 s CAT timeout works, and whether reading the frequency every 2 s holds it off.
 - Receiving with an antenna.
 - The second QMX, and a QSO between the two.
