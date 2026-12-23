@@ -11,6 +11,7 @@ export const TEXT = {
     help: 'Receives and transmits with a HackRF One over USB, in upper sideband on the chosen FT8 frequency. Set a PortaPack to HackRF mode first. The first time you press Start receiving, the browser asks which USB device to use.',
     noUsb: 'This browser cannot use USB devices. Open this page in Chrome or Edge.',
     stillOn: (reason) => `Could not stop the HackRF transmitting: ${reason}. Unplug it, and turn off a PortaPack that runs on a battery.`,
+    lost: 'HackRF stopped: the USB connection was interrupted. Check the cable, then press Start receiving.',
     notChosen: 'No HackRF was chosen. Plug it in, press Start receiving, and choose it in the browser\'s list of USB devices. A PortaPack is only listed in HackRF mode.',
 };
 const GAINS = [0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100];
@@ -60,7 +61,7 @@ export class HackRfInput {
 
     async start({ clock, onAudio, onError }) {
         const hackrf = this.fake ? new HackRf(new FakeHackRfDevice({ clock })) : await HackRf.choose();
-        hackrf.onError = (err) => onError(`HackRF stopped: ${err.message}`);
+        hackrf.onError = (err) => { console.warn('HackRF:', err); onError(TEXT.lost); };
         const { output } = this;
         const source = new HackRfSource({ clock, onAudio, hackrf, dialHz: this.dial.hz, gainDb: Number(this.gainSelect.value) });
         await source.start();
