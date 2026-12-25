@@ -73,7 +73,7 @@ export class OutputComponent extends Component {
     }
 
     prepareChecks() {
-        if (!this.message || this.packetType != 'ft8') return null;
+        if (!this.message || this.message.packetType != 'ft8') return null;
         return [
             { name: "Sync check", ...this.message.getSyncCheck() },
             { name: "CRC check", ...this.message.getCRCCheck() },
