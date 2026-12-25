@@ -41,6 +41,8 @@ export class RadioPanel {
             if (from !== 'user' || !radio.radio || !hz || hz === radio.targetHz) return;
             try { await radio.setFrequency(hz); } catch (err) { onError(`Radio: ${err.message}`); }
         });
+        // Keep the radio's frequency as the user's choice, or the page would start on the other one next time.
+        radio.addEventListener('refused', () => dial.set(radio.frequency));
         radio.addEventListener('change', () => {
             // Not while the radio is still to be tuned to the user's choice.
             if (radio.radio && radio.frequency && radio.frequency === radio.targetHz) dial.fromRadio(radio.frequency);

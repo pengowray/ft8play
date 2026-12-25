@@ -7,7 +7,8 @@
 //          'rts' / 'dtr'  key PTT with a serial control line (Digirig and similar)
 //
 // Events (CustomEvent): 'change'; 'fault', detail { message, receiving }: something failed that
-// must stop a transmission. receiving is false if audio from the radio has stopped too.
+// must stop a transmission. receiving is false if audio from the radio has stopped too;
+// 'refused', detail { hz }: the radio stayed on another frequency than hz, the user's choice.
 
 import { SerialLink } from './serial_link.js';
 import { KenwoodRadio, MODE } from './kenwood.js';
@@ -15,7 +16,9 @@ import { FakeKenwoodPort } from './fake_kenwood.js';
 import { FakeTrusdxPort } from './fake_trusdx.js';
 import { TrusdxStream, PORT_OPTIONS, PORT_SIGNALS, BOOT_MS } from './trusdx_stream.js';
 import { sleep } from '../timers.js';
+import { isSameDial } from '../dial.js';
 
+const RECHECK_MS = 300; // a radio may still give its old frequency just after it was tuned
 const UNKEY_MS = 1000; // a command to stop transmitting that was sent this long ago has arrived
 
 const TEXT = {
@@ -46,6 +49,7 @@ export class RadioControl extends EventTarget {
         this.connecting = false;
         this.laterHz = null;   // frequency chosen during a transmission, set after it
         this.tuningHz = null;  // frequency being set now
+        this.choice = null;    // token of the latest setFrequency()
         this.port = null;
         this.pttOn = false;
         // performance.now() after which the radio has surely stopped transmitting. pttOn is not
@@ -200,6 +204,7 @@ export class RadioControl extends EventTarget {
 
     /** Tunes the radio. During a transmission, it is tuned when the transmission ends. */
     async setFrequency(hz) {
+        const choice = this.choice = {};
         if (this.pttOn) { this.laterHz = hz; return null; }
         this.laterHz = null; // replaced by this one
         this.tuningHz = hz;
@@ -208,10 +213,16 @@ export class RadioControl extends EventTarget {
             await this.stream?.settled();
             if (!this.radio) return null;
             f = await this.radio.setFrequency(hz);
+            if (!isSameDial(f, hz)) {
+                await sleep(RECHECK_MS);
+                if (!this.radio || this.pttOn) return null; // the next refresh shows the radio's own frequency
+                f = await this.radio.getFrequency();
+            }
         } finally {
             if (this.tuningHz === hz) this.tuningHz = null;
         }
         this.changed();
+        if (this.choice === choice && !isSameDial(f, hz)) this.dispatchEvent(new CustomEvent('refused', { detail: { hz } }));
         return f;
     }
 

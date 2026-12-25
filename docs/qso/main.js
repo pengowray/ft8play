@@ -81,6 +81,7 @@ const bandActivity = new BandActivity(document.querySelector('.band-activity'), 
 radio.addEventListener('change', chooseTxOutput);
 const radioPanel = new RadioPanel({ radio, dial, hackrf: () => !!transmitter.output?.ptt, onDisconnect: () => { if (!testMode()) qso.halt(); }, onError });
 radio.addEventListener('change', () => receive.renderDialChoice());
+radio.addEventListener('refused', (e) => receive.dialControl.showRefused(e.detail.hz)); // after RadioPanel's listener
 connectPtt({ transmitter, radio, testMode, halt: () => qso.halt(), onError });
 transmitter.addEventListener('stalled', () => {
     qso.halt();

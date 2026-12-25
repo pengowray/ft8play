@@ -7,6 +7,7 @@ export class FakeKenwoodPort {
         this.model = model;
         this.firmware = firmware;
         this.vfoAHz = frequency;
+        this.maxHz = 54e6;      // it stays on its frequency when told to go above this
         this.vfoBHz = 7030000;
         this.mode = 2;
         this.tx = false;
@@ -50,6 +51,7 @@ export class FakeKenwoodPort {
             case 'OM': return this.model !== 'QMX' ? null : this.firmware === '1_00_027' ? '?;' : 'OMQC;';
             case 'VN': return this.model === 'QMX' ? `VN${this.firmware}QMX;` : null;
             case 'FA':
+                if (Number(arg) > this.maxHz) return '?;';
                 if (arg) { this.vfoAHz = Number(arg); return null; }
                 return `FA${String(this.vfoAHz).padStart(11, '0')};`;
             case 'FR': if (arg === '0') this.vfoB = this.split = false; return null;

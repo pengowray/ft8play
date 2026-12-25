@@ -3,7 +3,8 @@
 // use a radio, an RTL-SDR or a HackRF, and whenever CAT is connected. It is the only place that shows the
 // frequency while receiving.
 
-import { $, dialOptions } from './dom.js';
+import { $, dialOptions, placeName } from './dom.js';
+import { bandName } from '../bands.js';
 
 const TEXT = {
     unset: 'Not set',
@@ -11,6 +12,8 @@ const TEXT = {
     note: {
         logOnly: 'For the log only. Choose the frequency the radio is on.',
         both: (sdr) => `Tunes the radio. The ${sdr} follows the radio.`,
+        refused: (hz, now) => `The radio did not change to ${placeName(hz, [now])}. It is still on ${placeName(now, [hz])}.`
+            + (bandName(hz) === bandName(now) ? '' : ` It may not have the ${bandName(hz)} band.`),
     },
 };
 
@@ -26,8 +29,15 @@ export class DialControl {
         this.select = $('dial');
         this.note = $('dial-note');
         this.kind = null;
+        this.refusedHz = null; // the radio did not go to this frequency when the user chose it
         this.select.addEventListener('change', () => dial.set(this.select.value));
-        dial.addEventListener('change', () => this.render(this.kind));
+        dial.addEventListener('change', () => { this.refusedHz = null; this.render(this.kind); });
+    }
+
+    /** The radio stayed on its frequency, which is the dial's again. Said until the dial changes. */
+    showRefused(hz) {
+        this.refusedHz = hz;
+        this.render(this.kind);
     }
 
     /** @param {string} kind the chosen input: 'soundcard', 'qmx', 'trusdx', 'rtlsdr', 'hackrf', 'test' or 'file' */
@@ -58,6 +68,8 @@ export class DialControl {
             this.select.prepend(options[0]);
         }
         this.select.value = hz ?? '';
-        this.note.textContent = sdr && cat ? TEXT.note.both(sdr) : sdr || cat ? '' : TEXT.note.logOnly;
+        const refused = cat && this.refusedHz;
+        this.note.classList.toggle('refused', !!refused);
+        this.note.textContent = refused ? TEXT.note.refused(refused, hz) : sdr && cat ? TEXT.note.both(sdr) : sdr || cat ? '' : TEXT.note.logOnly;
     }
 }

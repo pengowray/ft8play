@@ -148,6 +148,46 @@ test('losing the connection during a transmission warns that the radio may still
     }
 });
 
+test('a radio that stays on its frequency when told to change band: \'refused\', also after a transmission', async () => {
+    const { port, radio } = await connected();
+    port.maxHz = 30e6;
+    const refused = [], shown = [];
+    radio.addEventListener('refused', (e) => refused.push([e.detail.hz, radio.frequency]));
+    radio.addEventListener('change', () => { if (radio.frequency === radio.targetHz) shown.push(radio.frequency); });
+    assert.equal(await radio.setFrequency(7074000), 7074000);
+    assert.deepEqual(refused, []);
+    assert.equal(await radio.setFrequency(432174000), 7074000);
+    assert.deepEqual(refused, [[432174000, 7074000]]);
+    await radio.ptt(true);
+    await radio.setFrequency(50313000);
+    assert.equal(refused.length, 1, 'not tuned yet');
+    await radio.ptt(false);
+    assert.deepEqual(refused[1], [50313000, 7074000]);
+    // Another choice while the first is being checked: only the last one counts.
+    const first = radio.setFrequency(144174000);
+    await radio.setFrequency(14074000);
+    await first;
+    assert.equal(refused.length, 2);
+    assert.equal(radio.frequency, 14074000);
+    await radio.disconnect();
+});
+
+test('a radio that gives its old frequency just after it was tuned has not refused', async () => {
+    const { port, radio } = await connected();
+    const refused = [];
+    radio.addEventListener('refused', (e) => refused.push(e.detail.hz));
+    const { handle } = port;
+    port.handle = function (cmd) {
+        const old = this.vfoAHz;
+        const reply = handle.call(this, cmd);
+        if (/^FA\d/.test(cmd)) { const hz = this.vfoAHz; this.vfoAHz = old; setTimeout(() => { this.vfoAHz = hz; }, 100); }
+        return reply;
+    };
+    assert.equal(await radio.setFrequency(21074000), 21074000);
+    assert.deepEqual(refused, []);
+    await radio.disconnect();
+});
+
 test('after a failed write, the next command goes out on the port\'s new stream', async () => {
     const sent = [];
     const stream = (fail) => new WritableStream({ write(bytes) { if (fail) throw new Error('write failed'); sent.push(new TextDecoder().decode(bytes)); } });

@@ -128,6 +128,7 @@ h2 { font-size: 15px; margin: 0 0 6px; }
 .rx-fold[aria-expanded="true"]::before { clip-path: polygon(0 10%, 100% 10%, 50% 90%); }
 .field { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 14px; max-width: 100%; }
 .field-note { color: var(--muted); font-size: 13px; }
+.field-note.refused { color: var(--error); }
 /* "Not set" is a missing value: muted italic, like "Unknown" in the log. */
 #dial:has(option[value=""]:checked) { color: var(--muted); font-style: italic; }
 .nowrap { white-space: nowrap; }
