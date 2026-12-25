@@ -15,7 +15,10 @@
 
 const KEY = 'qso.dial';
 const KEEP_MS = 120000;  // how long earlier frequencies are remembered
-const SAME_HZ = 1000;    // stations are still within the received audio after a change this small
+const SAME_HZ = 1000;
+
+/** Whether two dial frequencies are so close that stations stay within the received audio. */
+export const isSameDial = (a, b) => Math.abs(a - b) <= SAME_HZ;
 
 export class Dial extends EventTarget {
     /** @param {{storage?: Storage|null, now?: () => number}} options now: time in ms */
@@ -68,6 +71,6 @@ export class Dial extends EventTarget {
 
     /** Whether stations received on this dial frequency can be received now. True if either isn't known. */
     isTunedTo(hz) {
-        return !hz || !this.hz || Math.abs(hz - this.hz) <= SAME_HZ;
+        return !hz || !this.hz || isSameDial(hz, this.hz);
     }
 }

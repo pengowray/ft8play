@@ -1,6 +1,7 @@
 // Small helpers shared by the page's panels.
 
 import { FT8_DIAL_FREQUENCIES, bandName } from '../bands.js';
+import { isSameDial } from '../dial.js';
 
 export const $ = (id) => document.getElementById(id);
 
@@ -17,13 +18,13 @@ export function formatMHz(hz, digits) {
 }
 
 /**
- * A dial frequency in text: its band, such as "20 m". It is the frequency instead, such as
- * "432.174 MHz", if `now` is in the same band or the band has more than one FT8 dial frequency.
+ * A dial frequency in text: its band, such as "20 m", or the frequency, such as "14.090 MHz", if
+ * the band wouldn't tell it from one of the others.
+ * @param {(number|null)[]} others the other dial frequencies that the text could be mistaken for
  */
-export function placeName(hz, now) {
+export function placeName(hz, others) {
     const band = bandName(hz);
-    const isOnlyOne = FT8_DIAL_FREQUENCIES.filter((f) => f.band === band).length < 2;
-    return band && band !== bandName(now) && isOnlyOne ? band : formatMHz(hz);
+    return band && !others.some((o) => bandName(o) === band && !isSameDial(o, hz)) ? band : formatMHz(hz);
 }
 
 /**
@@ -35,8 +36,8 @@ export function placeName(hz, now) {
 export function dialOptions(hz, noValue) {
     const options = [];
     const groups = new Map(); // heading to <optgroup>
-    for (const { band, hz: dialHz, usedIn } of FT8_DIAL_FREQUENCIES) {
-        const option = new Option(`${band} · ${formatMHz(dialHz)}`, dialHz);
+    for (const { hz: dialHz, usedIn } of FT8_DIAL_FREQUENCIES) {
+        const option = new Option(`${bandName(dialHz)} · ${formatMHz(dialHz)}`, dialHz);
         if (!usedIn) { options.push(option); continue; }
         if (!groups.has(usedIn)) groups.set(usedIn, Object.assign(document.createElement('optgroup'), { label: usedIn }));
         groups.get(usedIn).append(option);

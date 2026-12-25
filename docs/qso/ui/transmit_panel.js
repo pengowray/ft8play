@@ -8,7 +8,7 @@ import { TX_FREQ_MIN_HZ, TX_FREQ_MAX_HZ } from '../tx_freq.js';
 import { PARTNER } from '../sources/test_signals.js';
 import { findQmxs } from '../sources/qmx_audio.js';
 import { senderOf } from '../../ft8_parts.js';
-import { $, placeName, store } from './dom.js';
+import { $, store } from './dom.js';
 import { TxBanner } from './tx_banner.js';
 
 const RESULT_MS = 10000; // how long the result of Set TX to clear spot is shown
@@ -63,14 +63,15 @@ export class TransmitPanel {
      * @param {{clock: import('../slot_clock.js').SlotClock, transmitter: import('../tx.js').Transmitter,
      *          qso: import('../qso_controller.js').QsoController, radio: import('../radio/radio_control.js').RadioControl,
      *          dial: import('../dial.js').Dial, testMode: () => boolean, waterfall: import('../waterfall.js').Waterfall,
-     *          onError: (message: string) => void, onAnswerChange: (answer: object) => void,
+     *          onError: (message: string) => void, nameDial: (hz: number) => string, onAnswerChange: (answer: object) => void,
      *          onDeselect: () => void, onSetClear: () => string|null}} options
+     *   nameDial: a dial frequency's band, or the frequency where the band isn't enough
      *   onAnswerChange: the Answer button for the selected message (see BandActivity.setAnswer)
      *   onSetClear: moves the transmit frequency to a clear spot, and returns the text of the result
      *   onDeselect: the selected message's QSO is complete, so it is no longer selected
      */
-    constructor({ clock, transmitter, qso, radio, dial, testMode, waterfall, onError, onAnswerChange, onDeselect, onSetClear }) {
-        Object.assign(this, { clock, transmitter, qso, radio, dial, testMode, waterfall, onError, onAnswerChange, onDeselect, onSetClear });
+    constructor({ clock, transmitter, qso, radio, dial, testMode, waterfall, onError, nameDial, onAnswerChange, onDeselect, onSetClear }) {
+        Object.assign(this, { clock, transmitter, qso, radio, dial, testMode, waterfall, onError, nameDial, onAnswerChange, onDeselect, onSetClear });
         this.selectedDecode = null;
         this.answered = null; // the last decode answered
         this.banner = new TxBanner({ clock, transmitter, qso, testMode });
@@ -389,7 +390,7 @@ export class TransmitPanel {
         const dx = d ? senderOf(d) : null;
         // The station of the current QSO is answered automatically, and I can't answer myself.
         const hidden = !d || (!!qsoWith && dx === qsoWith) || dx === qso.myCall;
-        const where = d && !this.dial.isTunedTo(d.dialHz) ? ` on ${placeName(d.dialHz, this.dial.hz)}` : '';
+        const where = d && !this.dial.isTunedTo(d.dialHz) ? ` on ${this.nameDial(d.dialHz)}` : '';
         const label = `${qsoWith ? 'Abandon QSO and answer' : 'Answer'} ${dx ?? ''}${where}`.trim();
         answer.hidden = hidden;
         answer.textContent = label;

@@ -33,22 +33,27 @@ test('bands from frequencies', () => {
     assert.equal(bandName(null), null);
 });
 
-test('FT8 dial frequencies: each is in the band it is listed for, and those with a heading come last', () => {
-    for (const { band, hz } of FT8_DIAL_FREQUENCIES) {
-        assert.equal(bandName(hz), band);
-        assert.equal(bandName(hz + 3000), band, `the audio above ${hz} Hz is in the same band`);
+test('FT8 dial frequencies: each is in a band, and those with a heading come last', () => {
+    for (const { hz } of FT8_DIAL_FREQUENCIES) {
+        assert.ok(bandName(hz), `${hz} Hz is in a band`);
+        assert.equal(bandName(hz + 3000), bandName(hz), `the audio above ${hz} Hz is in the same band`);
     }
     const headings = FT8_DIAL_FREQUENCIES.map((f) => f.usedIn);
     const first = headings.findIndex(Boolean);
     assert.ok(headings.slice(first).every(Boolean), 'no frequency without a heading after one with a heading');
-    assert.deepEqual(FT8_DIAL_FREQUENCIES.slice(first).map((f) => f.hz), [5357000, 70154000, 222174000, 432313000]);
+    assert.deepEqual(FT8_DIAL_FREQUENCIES.slice(0, first).map((f) => bandName(f.hz)),
+        ['160 m', '80 m', '40 m', '30 m', '20 m', '17 m', '15 m', '12 m', '10 m', '6 m', '2 m', '70 cm']);
+    assert.deepEqual(FT8_DIAL_FREQUENCIES.slice(first).map((f) => bandName(f.hz)),
+        ['60 m', '4 m', '1.25 m', '70 cm', '80 m', '40 m', '2 m', '70 cm']);
 });
 
-test('a dial frequency is named by its band, unless the band has another FT8 dial frequency', () => {
-    assert.equal(placeName(14074000, 7074000), '20 m');
-    assert.equal(placeName(14090000, 14074000), '14.090\u00a0MHz');
-    assert.equal(placeName(432174000, 14074000), '432.174\u00a0MHz');
-    assert.equal(placeName(432313000, null), '432.313\u00a0MHz');
+test('a dial frequency is named by its band, unless another one could be meant', () => {
+    assert.equal(placeName(14074000, [7074000, null]), '20 m');
+    assert.equal(placeName(14074500, [14074000]), '20 m', 'nearly the same frequency');
+    assert.equal(placeName(14090000, [14074000]), '14.090\u00a0MHz');
+    assert.equal(placeName(432174000, [14074000]), '70 cm');
+    assert.equal(placeName(432174000, [14074000, 432313000]), '432.174\u00a0MHz');
+    assert.equal(placeName(15000000, []), '15.000\u00a0MHz', 'outside the bands');
 });
 
 test('ADIF export and import keep the dial and audio frequency for every FT8 dial frequency', () => {

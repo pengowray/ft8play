@@ -47,8 +47,10 @@ const receive = new ReceivePanel({
 });
 const onError = (message) => receive.showError(message);
 const testMode = () => receive.testMode;
+// Told apart from the dial frequency now, and from those of the messages in Band activity.
+const nameDial = (hz) => placeName(hz, [dial.hz, ...bandActivity.slots.map((s) => s.dialHz)]);
 const transmit = new TransmitPanel({
-    clock, transmitter, qso, radio, dial, testMode, waterfall, onError,
+    clock, transmitter, qso, radio, dial, testMode, waterfall, onError, nameDial,
     onAnswerChange: (answer) => bandActivity.setAnswer(answer),
     onDeselect: () => bandActivity.deselect(),
     onSetClear: () => txFreqPicker.find(),
@@ -60,7 +62,7 @@ const bandActivity = new BandActivity(document.querySelector('.band-activity'), 
     isOwn: (d, slot) => qso.isOwn(d, slot),
     sentIn: (slot) => qso.sentIn(slot),
     isTunedTo: (hz) => dial.isTunedTo(hz),
-    placeName: (hz) => placeName(hz, dial.isTunedTo(hz) ? null : dial.hz),
+    placeName: nameDial,
     worked: (call) => logbook.worked(call, { test: testMode() }),
     onPick: (d) => {
         transmit.select(d);

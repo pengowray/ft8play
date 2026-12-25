@@ -1,32 +1,37 @@
 // Amateur bands: the usual FT8 dial frequencies, and which band a frequency is in. No DOM.
 
 /**
- * Common FT8 dial frequencies (upper sideband): WSJT-X 3.0's preferred ones up to 70 cm, and
- * 432.313 MHz from Australia's 2026 band plan. ADIF import also uses this list, to split a QSO's
+ * Common FT8 dial frequencies (upper sideband): WSJT-X 3.0's preferred ones up to 70 cm,
+ * 432.313 MHz from Australia's 2026 band plan, and those that Japanese stations use for contacts
+ * within Japan. bandName() gives their bands. ADIF import also uses this list, to split a QSO's
  * frequency into dial and audio frequency, so any two must be more than 3 kHz apart.
  *
  * usedIn: the heading that the frequency is listed under. It is set for bands that many countries
- * don't allow (for example, Australia and Japan have no 60 m band), and for a frequency that one
- * country uses instead of the usual one. These frequencies come last. The page doesn't check
+ * don't allow (for example, Australia and Japan have no 60 m band), and for frequencies that one
+ * country uses besides or instead of the usual ones. These frequencies come last. The page doesn't check
  * whether transmitting is allowed.
  */
 export const FT8_DIAL_FREQUENCIES = [
-    { band: '160 m', hz: 1840000 },
-    { band: '80 m', hz: 3573000 },
-    { band: '40 m', hz: 7074000 },
-    { band: '30 m', hz: 10136000 },
-    { band: '20 m', hz: 14074000 },
-    { band: '17 m', hz: 18100000 },
-    { band: '15 m', hz: 21074000 },
-    { band: '12 m', hz: 24915000 },
-    { band: '10 m', hz: 28074000 },
-    { band: '6 m', hz: 50313000 },
-    { band: '2 m', hz: 144174000 },
-    { band: '70 cm', hz: 432174000 },
-    { band: '60 m', hz: 5357000, usedIn: 'Some countries only' },
-    { band: '4 m', hz: 70154000, usedIn: 'Some countries in ITU Region 1' },
-    { band: '1.25 m', hz: 222174000, usedIn: 'Some countries in ITU Region 2' },
-    { band: '70 cm', hz: 432313000, usedIn: 'Australia only' },
+    { hz: 1840000 },
+    { hz: 3573000 },
+    { hz: 7074000 },
+    { hz: 10136000 },
+    { hz: 14074000 },
+    { hz: 18100000 },
+    { hz: 21074000 },
+    { hz: 24915000 },
+    { hz: 28074000 },
+    { hz: 50313000 },
+    { hz: 144174000 },
+    { hz: 432174000 },
+    { hz: 5357000, usedIn: 'Some countries only' },
+    { hz: 70154000, usedIn: 'Some countries in ITU Region 1' },
+    { hz: 222174000, usedIn: 'Some countries in ITU Region 2' },
+    { hz: 432313000, usedIn: 'Australia only' },
+    { hz: 3531000, usedIn: 'Japan only' },
+    { hz: 7041000, usedIn: 'Japan only' },
+    { hz: 144460000, usedIn: 'Japan only' },
+    { hz: 430510000, usedIn: 'Japan only' },
 ];
 
 // Band edges in Hz, as in the ADIF specification's Band enumeration (HF to 70 cm).
