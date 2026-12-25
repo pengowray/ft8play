@@ -15,7 +15,7 @@ Proposed, not decided: selecting a message in Band activity, or a signal in the 
 
 ## Parts of the main page
 
-The page is about 3,000 px tall at 1440 px wide with a standard message. "Proposal" is a suggestion. **Pengo checks this list before any part is left out.**
+The page is about 3,000 px tall at 1440 px wide with a standard message. "Proposal" is a suggestion, except where it says that Pengo decided. **Pengo checks the other suggestions before any part is left out.**
 
 | Part | Height | Proposal |
 |---|---|---|
@@ -24,15 +24,15 @@ The page is about 3,000 px tall at 1440 px wide with a standard message. "Propos
 | Play Audio, Play Next 15s Slot, Stop Audio, Download Audio | 40 px | Keep Play and Download beside the message |
 | Audio settings: base frequency (Hz or a note such as A4) and sample rate | 30 px | Keep, folded |
 | Tone chart: the 79 symbols by time and tone, with a line that shows the position while playing | 100 px | Keep. For a received signal it becomes the chart of tone strengths, with doubtful and repaired symbols marked |
-| Frequency deviation, waveform and oscilloscope | 275 px | Ask: keep as an option, or drop |
+| Frequency deviation, waveform and oscilloscope | 275 px | Keep (Pengo, 2026-12-26) |
 | Bit diagram: hex, symbols, bits, sync, data, payload, CRC, parity, and the fields with their values | 225 px | Keep. It is the centre of the breakdown. It scrolls sideways today, so its layout needs work |
 | Message Fields: each field with its value, raw bits and a note. R and /R are shown as switches that cannot be changed | about 550 px | Shorten: one line for each field, with raw bits and notes on request. Show R and /R as text |
 | FT8 Packing: symbols, packed hex, 77 bits, checksum, parity, and for a damaged message the codeword and one-step repair | about 350 px | Shorten: the bit diagram has the same data. Keep a way to copy each form |
 | Decoded text from the three decoders, and whether it matches the input | about 300 px | Shorten: one text, with the others only when they differ |
 | Explanation in plain English | 60 px | Keep, and move to the top of the breakdown |
 | Example messages and Test inputs | 170 px | Keep as one menu |
-| Comparison to known reference, for the test inputs | varies | Ask: it is for testing the encoders, so it may belong in the automatic tests |
-| Space packets ("A Sign in Space") | none of its own | Ask: keep or drop |
+| Comparison to known reference, for the test inputs | varies | Keep (Pengo, 2026-12-26) |
+| Space packets ("A Sign in Space") | none of its own | Keep (Pengo, 2026-12-26) |
 | Keyboard shortcuts for the next tab and the next test input | none | Drop with the tabs |
 | Dark and light theme button | 48 px | Drop: the QSO page follows the system's setting |
 
