@@ -17,21 +17,31 @@ export function formatMHz(hz, digits) {
 }
 
 /**
- * A dial frequency in text: its band, such as "20 m", or the frequency if another one, `now`, is in
- * the same band.
+ * A dial frequency in text: its band, such as "20 m". It is the frequency instead, such as
+ * "432.174 MHz", if `now` is in the same band or the band has more than one FT8 dial frequency.
  */
 export function placeName(hz, now) {
     const band = bandName(hz);
-    return band && band !== bandName(now) ? band : formatMHz(hz);
+    const isOnlyOne = FT8_DIAL_FREQUENCIES.filter((f) => f.band === band).length < 2;
+    return band && band !== bandName(now) && isOnlyOne ? band : formatMHz(hz);
 }
 
 /**
- * <option>s for a list of the FT8 dial frequencies, e.g. "20 m · 14.074 MHz".
+ * <option>s for a list of the FT8 dial frequencies, e.g. "20 m · 14.074 MHz". The ones used only in
+ * some countries come last, in <optgroup>s.
  * @param {number|null} hz the current value, added to the list if it isn't an FT8 dial frequency
  * @param {string} noValue text of an option with an empty value, added while hz is null
  */
 export function dialOptions(hz, noValue) {
-    const options = FT8_DIAL_FREQUENCIES.map((f) => new Option(`${f.band} · ${formatMHz(f.hz)}`, f.hz));
+    const options = [];
+    const groups = new Map(); // heading to <optgroup>
+    for (const { band, hz: dialHz, usedIn } of FT8_DIAL_FREQUENCIES) {
+        const option = new Option(`${band} · ${formatMHz(dialHz)}`, dialHz);
+        if (!usedIn) { options.push(option); continue; }
+        if (!groups.has(usedIn)) groups.set(usedIn, Object.assign(document.createElement('optgroup'), { label: usedIn }));
+        groups.get(usedIn).append(option);
+    }
+    options.push(...groups.values());
     if (!hz) options.unshift(new Option(noValue, ''));
     else if (!FT8_DIAL_FREQUENCIES.some((f) => f.hz === hz)) {
         const band = bandName(hz);

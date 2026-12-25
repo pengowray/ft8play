@@ -3,7 +3,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { LogBook } from '../../docs/qso/logbook.js';
 import { adifRecord, parseAdif, toAdif } from '../../docs/qso/adif.js';
-import { adifBand, bandName } from '../../docs/qso/bands.js';
+import { adifBand, bandName, FT8_DIAL_FREQUENCIES } from '../../docs/qso/bands.js';
+import { placeName } from '../../docs/qso/ui/dom.js';
 
 /** Enough of the Storage interface for LogBook. */
 function memoryStorage() {
@@ -30,6 +31,38 @@ test('bands from frequencies', () => {
     assert.equal(adifBand(15000000), null);
     assert.equal(bandName(28074000), '10 m');
     assert.equal(bandName(null), null);
+});
+
+test('FT8 dial frequencies: each is in the band it is listed for, and those with a heading come last', () => {
+    for (const { band, hz } of FT8_DIAL_FREQUENCIES) {
+        assert.equal(bandName(hz), band);
+        assert.equal(bandName(hz + 3000), band, `the audio above ${hz} Hz is in the same band`);
+    }
+    const headings = FT8_DIAL_FREQUENCIES.map((f) => f.usedIn);
+    const first = headings.findIndex(Boolean);
+    assert.ok(headings.slice(first).every(Boolean), 'no frequency without a heading after one with a heading');
+    assert.deepEqual(FT8_DIAL_FREQUENCIES.slice(first).map((f) => f.hz), [5357000, 70154000, 222174000, 432313000]);
+});
+
+test('a dial frequency is named by its band, unless the band has another FT8 dial frequency', () => {
+    assert.equal(placeName(14074000, 7074000), '20 m');
+    assert.equal(placeName(14090000, 14074000), '14.090\u00a0MHz');
+    assert.equal(placeName(432174000, 14074000), '432.174\u00a0MHz');
+    assert.equal(placeName(432313000, null), '432.313\u00a0MHz');
+});
+
+test('ADIF export and import keep the dial and audio frequency for every FT8 dial frequency', () => {
+    const sorted = FT8_DIAL_FREQUENCIES.map((f) => f.hz).sort((a, b) => a - b);
+    sorted.slice(1).forEach((hz, i) => assert.ok(hz - sorted[i] > 3000, `${sorted[i]} and ${hz} Hz overlap`));
+    for (const { hz } of FT8_DIAL_FREQUENCIES) {
+        for (const txFreqHz of [200, 1500, 2950]) {
+            const text = toAdif([qso({ dialHz: hz, txFreqHz })]);
+            const [entry] = parseAdif(text).entries;
+            assert.deepEqual([entry.dialHz, entry.txFreqHz], [hz, txFreqHz]);
+            const band = adifBand(hz);
+            assert.ok(text.includes(`<BAND:${band.length}>${band}`), text);
+        }
+    }
 });
 
 test('ADIF record has the fields logging programs need', () => {
