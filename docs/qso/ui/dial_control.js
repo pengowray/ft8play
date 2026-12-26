@@ -10,7 +10,7 @@ const TEXT = {
     unset: 'Not set',
     notConnected: 'Not connected',
     note: {
-        logOnly: 'For the log only. Choose the frequency the radio is on.',
+        logOnly: 'Choose the frequency that the radio is tuned to. This list does not tune it.',
         both: (sdr) => `Tunes the radio. The ${sdr} follows the radio.`,
         refused: (hz, now) => `The radio did not change to ${placeName(hz, [now])}. It is still on ${placeName(now, [hz])}.`
             + (bandName(hz) === bandName(now) ? '' : ` It may not have the ${bandName(hz)} band.`),
@@ -19,11 +19,12 @@ const TEXT = {
 
 export class DialControl {
     /**
-     * @param {{dial: import('../dial.js').Dial, cat: () => boolean}} options
+     * @param {{dial: import('../dial.js').Dial, country: import('../country_check.js').CountryCheck, cat: () => boolean}} options
      *   cat: true while radio control reads and sets the radio's frequency
      */
-    constructor({ dial, cat }) {
+    constructor({ dial, country, cat }) {
         this.dial = dial;
+        this.country = country;
         this.cat = cat;
         this.field = $('dial-field');
         this.select = $('dial');
@@ -60,7 +61,7 @@ export class DialControl {
         }
 
         const hz = this.dial.hz;
-        const options = dialOptions(hz, TEXT.unset);
+        const options = dialOptions(hz, TEXT.unset, this.country.dialChoices());
         if (document.activeElement !== this.select) {
             this.select.replaceChildren(...options);
         } else if (![...this.select.options].some((o) => o.value === String(hz ?? ''))) {

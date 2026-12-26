@@ -1,6 +1,6 @@
 // Small helpers shared by the page's panels.
 
-import { FT8_DIAL_FREQUENCIES, bandName } from '../bands.js';
+import { FT8_DIAL_FREQUENCIES, bandName, formatMHz } from '../bands.js';
 import { isSameDial } from '../dial.js';
 
 export const $ = (id) => document.getElementById(id);
@@ -10,12 +10,6 @@ export const store = {
     get(key, fallback = '') { try { return localStorage.getItem(`qso.${key}`) ?? fallback; } catch { return fallback; } },
     set(key, value) { try { localStorage.setItem(`qso.${key}`, value); } catch { /* storage unavailable */ } },
 };
-
-/** e.g. "14.074 MHz"; more decimals only when the frequency needs them ("14.0745 MHz"). */
-export function formatMHz(hz, digits) {
-    if (digits == null) digits = hz % 1000 === 0 ? 3 : hz % 100 === 0 ? 4 : 6;
-    return `${(hz / 1e6).toFixed(digits)}\u00a0MHz`; // no line break before the unit
-}
 
 /**
  * A dial frequency in text: its band, such as "20 m", or the frequency, such as "14.090 MHz", if
@@ -28,19 +22,20 @@ export function placeName(hz, others) {
 }
 
 /**
- * <option>s for a list of the FT8 dial frequencies, e.g. "20 m · 14.074 MHz". The ones used only in
- * some countries come last, in <optgroup>s.
+ * <option>s for a list of the FT8 dial frequencies, e.g. "20 m · 14.074 MHz". The ones with a
+ * heading come last, in <optgroup>s.
  * @param {number|null} hz the current value, added to the list if it isn't an FT8 dial frequency
  * @param {string} noValue text of an option with an empty value, added while hz is null
+ * @param {{hz: number, heading?: string|null}[]} choices
  */
-export function dialOptions(hz, noValue) {
+export function dialOptions(hz, noValue, choices = FT8_DIAL_FREQUENCIES.map((f) => ({ hz: f.hz, heading: f.usedIn }))) {
     const options = [];
     const groups = new Map(); // heading to <optgroup>
-    for (const { hz: dialHz, usedIn } of FT8_DIAL_FREQUENCIES) {
+    for (const { hz: dialHz, heading } of choices) {
         const option = new Option(`${bandName(dialHz)} · ${formatMHz(dialHz)}`, dialHz);
-        if (!usedIn) { options.push(option); continue; }
-        if (!groups.has(usedIn)) groups.set(usedIn, Object.assign(document.createElement('optgroup'), { label: usedIn }));
-        groups.get(usedIn).append(option);
+        if (!heading) { options.push(option); continue; }
+        if (!groups.has(heading)) groups.set(heading, Object.assign(document.createElement('optgroup'), { label: heading }));
+        groups.get(heading).append(option);
     }
     options.push(...groups.values());
     if (!hz) options.unshift(new Option(noValue, ''));

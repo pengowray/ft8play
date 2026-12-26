@@ -3,9 +3,9 @@
 // themselves are kept by LogBook (saved in this browser; test-mode QSOs only until reload).
 
 import { parseAdif } from '../adif.js';
-import { bandLabel, bandName } from '../bands.js';
+import { bandLabel, bandName, formatMHz } from '../bands.js';
 import { LogEditor } from './log_editor.js';
-import { $, EDIT_ICON, formatMHz } from './dom.js';
+import { $, EDIT_ICON } from './dom.js';
 
 const qsos = (n) => `${n} ${n === 1 ? 'QSO' : 'QSOs'}`;
 const ROWS = 100; // QSOs shown until "Show all" is pressed

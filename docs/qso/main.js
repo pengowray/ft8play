@@ -11,6 +11,7 @@ import { Waterfall } from './waterfall.js';
 import { BandActivity, utcTime } from './band_activity.js';
 import { Transmitter, SOUND_CARD } from './tx.js';
 import { QsoController } from './qso_controller.js';
+import { CountryCheck } from './country_check.js';
 import { RadioControl } from './radio/radio_control.js';
 import { HackRfOutput } from './radio/hackrf_output.js';
 import { senderOf } from '../ft8_parts.js';
@@ -34,7 +35,11 @@ const waterfall = new Waterfall(document.querySelector('.waterfall'));
 const transmitter = new Transmitter({ clock });
 // A recording says nothing about who is on my frequency now.
 const receivingNow = () => receive.kind != null && receive.kind !== 'file';
-const qso = new QsoController({ clock, transmitter, receiving: receivingNow, occupiedIn: (slot) => txFreqPicker.occupiedIn(slot), dialHz: () => dial.hz });
+const country = new CountryCheck({ store });
+const qso = new QsoController({
+    clock, transmitter, receiving: receivingNow, occupiedIn: (slot) => txFreqPicker.occupiedIn(slot),
+    dialHz: () => dial.hz, mayTransmit: () => transmit.mayUse(qso.txFreqHz),
+});
 const fakeRadio = params.has('fake-radio');
 const radio = new RadioControl({ fake: fakeRadio, clock, store: fakeRadio ? null : store });
 const dial = new Dial();
@@ -42,7 +47,7 @@ const logbook = new LogBook();
 
 const hackrfOutput = new HackRfOutput();
 const receive = new ReceivePanel({
-    clock, pipeline, dial, radio, hackrfOutput,
+    clock, pipeline, dial, radio, country, hackrfOutput,
     fakeRtl: params.has('fake-rtlsdr'), fakeHackrf: params.has('fake-hackrf'),
 });
 const onError = (message) => receive.showError(message);
@@ -50,10 +55,15 @@ const testMode = () => receive.testMode;
 // Told apart from the dial frequency now, and from those of the messages in Band activity.
 const nameDial = (hz) => placeName(hz, [dial.hz, ...bandActivity.slots.map((s) => s.dialHz)]);
 const transmit = new TransmitPanel({
-    clock, transmitter, qso, radio, dial, testMode, waterfall, onError, nameDial,
+    clock, transmitter, qso, radio, dial, country, testMode, waterfall, onError, nameDial,
     onAnswerChange: (answer) => bandActivity.setAnswer(answer),
     onDeselect: () => bandActivity.deselect(),
     onSetClear: () => txFreqPicker.find(),
+    goTo: (id) => {
+        if (id === 'dial') receive.setUnfolded(true); // folded on phones while receiving
+        if (id === 'my-country') station.setOpen(true);
+        $(id).focus(); // also scrolls to it
+    },
 });
 const txFreqPicker = new TxFreqPicker({ waterfall, transmit, qso, receiving: () => receive.kind != null });
 const bandActivity = new BandActivity(document.querySelector('.band-activity'), {
@@ -96,7 +106,7 @@ for (const option of document.querySelectorAll('input[name="ba-filter"]')) {
 }
 const clockDisplay = new ClockDisplay(clock);
 
-new StationPanel({ qso, onChange: (call) => { pipeline.setMyCall(call); bandActivity.setMyCall(call); } });
+const station = new StationPanel({ qso, country, onChange: (call) => { pipeline.setMyCall(call); bandActivity.setMyCall(call); } });
 
 // The waterfall help starts closed on a phone, where it would fill a third of the screen.
 if (matchMedia('(max-width: 640px)').matches) document.querySelector('.wf-help').open = false;
@@ -163,6 +173,7 @@ dial.addEventListener('change', () => {
     lastDialHz = dial.hz ?? lastDialHz;
 });
 dial.addEventListener('change', () => { transmit.checkOutput(); transmit.render(); bandActivity.render(); waterfall.history.forgetSlots(); txFreqPicker.render(); });
+country.addEventListener('change', () => { transmit.checkOutput(); transmit.render(); receive.renderDialChoice(); });
 // Only Test signals has a station that answers; a simulated RTL-SDR doesn't.
 transmitter.addLoopback((tx) => { if (receive.testMode) receive.source?.hear?.(tx); });
 
@@ -191,4 +202,4 @@ receive.render();
 pipeline.start().catch((err) => onError(`Decoder failed to load: ${err.message}. Reload the page to try again.`));
 
 // For debugging from the browser console.
-window.qso = { clock, pipeline, waterfall, bandActivity, transmitter, controller: qso, radio, receive, transmit, logbook, dial };
+window.qso = { clock, pipeline, waterfall, bandActivity, transmitter, controller: qso, radio, receive, transmit, logbook, dial, country };

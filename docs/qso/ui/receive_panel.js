@@ -17,17 +17,19 @@ import { HackRfInput } from './inputs/hackrf_input.js';
 import { TestSignalsInput } from './inputs/test_input.js';
 import { AudioFileInput } from './inputs/file_input.js';
 import { DialControl } from './dial_control.js';
-import { $, formatMHz, store } from './dom.js';
+import { formatMHz } from '../bands.js';
+import { $, store } from './dom.js';
 
 export class ReceivePanel extends EventTarget {
     /**
      * @param {{clock: import('../slot_clock.js').SlotClock, pipeline: import('../rx_pipeline.js').RxPipeline,
      *          dial: import('../dial.js').Dial, radio: import('../radio/radio_control.js').RadioControl,
+     *          country: import('../country_check.js').CountryCheck,
      *          hackrfOutput: import('../radio/hackrf_output.js').HackRfOutput,
      *          fakeRtl?: boolean, fakeHackrf?: boolean}} options
      *   fakeRtl, fakeHackrf: use a simulated RTL-SDR (?fake-rtlsdr) or HackRF (?fake-hackrf)
      */
-    constructor({ clock, pipeline, dial, radio, hackrfOutput, fakeRtl = false, fakeHackrf = false }) {
+    constructor({ clock, pipeline, dial, radio, country, hackrfOutput, fakeRtl = false, fakeHackrf = false }) {
         super();
         const cat = () => !!radio.radio; // radio control reads and sets the radio's frequency
         this.fakeRtl = fakeRtl;
@@ -64,7 +66,7 @@ export class ReceivePanel extends EventTarget {
             }),
         };
 
-        this.dialControl = new DialControl({ dial, cat });
+        this.dialControl = new DialControl({ dial, country, cat });
         this.setUpSourceChoice();
         // On phones the input choice and settings are folded while receiving (see qso.css).
         $('rx-fold').addEventListener('click', () => this.setUnfolded(!this.unfolded));

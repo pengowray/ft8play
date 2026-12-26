@@ -8,11 +8,13 @@ import { $ } from './dom.js';
 const MESSAGE_MS = 10000;
 
 const TEXT = {
+    refused: (why) => `TX not changed. ${why}`,
     changed: (from, to) => `TX changed from ${from} to ${to} Hz`,
     moved: (hz) => `TX set to clear spot: ${hz} Hz`,
     kept: (hz) => `TX is already on a clear spot: ${hz} Hz`,
     busy: (hz) => `No clear spot. TX set to ${hz} Hz`,
     busyKept: (hz) => `No clear spot. TX is still ${hz} Hz`,
+    notAllowed: () => 'No clear spot in the TX range that is allowed',
     title: 'Moves your signal to the widest gap between 300 and 2700 Hz, unless your TX frequency is already clear.',
     disabledTitle: 'Available after one full 15-second slot is received.',
 };
@@ -34,7 +36,7 @@ export class TxFreqPicker {
         waterfall.onDoubleClick = () => { if (this.clicked) this.undo(); };
         transmit.onTxChange = () => this.renderOccupied();
         $('tx-find').addEventListener('click', () => this.find());
-        $('tx-freq').addEventListener('change', () => this.showMessage(''));
+        $('tx-freq').addEventListener('change', () => this.apply(Number($('tx-freq').value), ''));
         $('tx-undo').addEventListener('click', () => {
             this.undo();
             $('tx-find').focus({ preventScroll: true }); // Undo is hidden now
@@ -58,7 +60,7 @@ export class TxFreqPicker {
     /** Returns the text of the result, which is also shown below the waterfall; or null. */
     find() {
         const from = this.qso.txFreqHz;
-        const found = findClearTxFreq({ ...this.input(this.slots().toFind), current: from });
+        const found = findClearTxFreq({ ...this.input(this.slots().toFind), current: from, allowed: (hz) => this.transmit.mayUse(hz) });
         if (!found) return null;
         this.clicked = false;
         const text = TEXT[found.hz === from && found.result === 'busy' ? 'busyKept' : found.result](found.hz);
@@ -82,14 +84,19 @@ export class TxFreqPicker {
     }
 
     set(hz, text) {
-        const from = this.qso.txFreqHz;
-        this.transmit.setTxFreq(hz);
-        this.showMessage(text, from);
+        this.apply(hz, text, this.qso.txFreqHz);
     }
 
     undo() {
-        if (this.previous != null) this.transmit.setTxFreq(this.previous);
-        this.showMessage('');
+        if (this.previous != null) this.apply(this.previous, '');
+        else this.showMessage('');
+    }
+
+    /** Sets the frequency and shows the text, with Undo to `previous`; or says why it wasn't set. */
+    apply(hz, text, previous = null) {
+        const refused = this.transmit.setTxFreq(hz);
+        if (refused) this.showMessage(TEXT.refused(refused));
+        else this.showMessage(text, previous);
     }
 
     showMessage(text, previous = null) {

@@ -6,6 +6,7 @@
 //   - nothing starts by itself: a QSO starts only when the user calls CQ or answers a decode
 //   - halt() stops the current transmission at once and turns transmitting off
 //   - transmitting is turned off when a QSO is complete, or when a call gets no reply
+//   - nothing is booked while mayTransmit() is false: transmitting is turned off instead
 //
 // Events (CustomEvent): 'change' (state, next message or transmitting changed),
 // 'logged' (detail: a completed QSO, with the dial and audio frequencies it was made on).
@@ -19,17 +20,19 @@ const LATE_START_SECONDS = 1.5;
 export class QsoController extends EventTarget {
     /**
      * @param {{clock: object, transmitter: import('./tx.js').Transmitter, receiving?: () => boolean,
-     *   occupiedIn?: (slot: number) => boolean, dialHz?: () => number|null}} options
+     *   occupiedIn?: (slot: number) => boolean, dialHz?: () => number|null, mayTransmit?: () => boolean}} options
      *   occupiedIn: whether another station was received on my transmit frequency in a slot
      *   dialHz: the dial frequency now, for the log
+     *   mayTransmit: false while the page doesn't let the user transmit on these frequencies
      */
-    constructor({ clock, transmitter, receiving = () => false, occupiedIn = () => false, dialHz = () => null }) {
+    constructor({ clock, transmitter, receiving = () => false, occupiedIn = () => false, dialHz = () => null, mayTransmit = () => true }) {
         super();
         this.clock = clock;
         this.tx = transmitter;
         this.receiving = receiving;
         this.occupiedIn = occupiedIn;
         this.dialHz = dialHz;
+        this.mayTransmit = mayTransmit;
         this.myCall = '';
         this.myGrid = '';
         this.txFreqHz = 1500;
@@ -95,7 +98,7 @@ export class QsoController extends EventTarget {
 
     setEnabled(on) {
         this.enabling = null;
-        this.enabled = on && !this.blocker();
+        this.enabled = on && !this.blocker() && this.mayTransmit();
         if (this.enabled && this.cqPaused) this.acceptedHz = this.txFreqHz;
         this.cqPaused = false;
         if (!this.enabled) { this.restartCqCount(); this.tx.halt(); }
@@ -304,6 +307,7 @@ export class QsoController extends EventTarget {
         if (!this.enabled || !this.seq || this.tx.current) return;
         const next = this.next;
         if (!next) return;
+        if (!this.mayTransmit()) { this.halt(); return; }
         const now = this.clock.now();
         const current = this.clock.slotIndex(now);
         let slot;

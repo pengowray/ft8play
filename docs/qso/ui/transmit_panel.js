@@ -8,10 +8,15 @@ import { TX_FREQ_MIN_HZ, TX_FREQ_MAX_HZ } from '../tx_freq.js';
 import { PARTNER } from '../sources/test_signals.js';
 import { findQmxs } from '../sources/qmx_audio.js';
 import { senderOf } from '../../ft8_parts.js';
+import { RULES_CHECKED_ON } from '../countries.js';
+import { OTHER_COUNTRY } from '../country_check.js';
 import { $, store } from './dom.js';
 import { TxBanner } from './tx_banner.js';
 
-const RESULT_MS = 10000; // how long the result of Set TX to clear spot is shown
+// The page checks the country's rules only (see CountryCheck).
+const LICENCE = 'Transmitting needs an amateur radio licence that covers the band and power.';
+
+const RESULT_MS = 10000; // how long the result of a link that sets the TX frequency is shown
 
 // Short enough for one line with a callsign of up to 8 characters, or the buttons below move when
 // the state changes.
@@ -48,13 +53,13 @@ const HACKRF_BLOCKED = {
     firmware: { field: null, text: () => 'To transmit, update the HackRF to firmware 2022.09.1 or later' },
 };
 
-/** The text for what is missing, as a button that goes to the field, if there is one; or null. */
-function blockerLink(blocker, action) {
-    if (!blocker) return null;
-    const { field, text } = BLOCKED[blocker] ?? HACKRF_BLOCKED[blocker];
-    if (!field) return document.createTextNode(text(action));
-    const button = Object.assign(document.createElement('button'), { type: 'button', className: 'link', textContent: text(action) });
-    button.addEventListener('click', () => $(field).focus()); // also scrolls to it
+const txFreqInRange = (value) => Math.max(TX_FREQ_MIN_HZ, Math.min(TX_FREQ_MAX_HZ, Math.round(value || 1500)));
+
+/** A link, or only the text without onClick. */
+function toNode({ text, onClick }) {
+    if (!onClick) return document.createTextNode(text);
+    const button = Object.assign(document.createElement('button'), { type: 'button', className: 'link', textContent: text });
+    button.addEventListener('click', onClick);
     return button;
 }
 
@@ -62,16 +67,17 @@ export class TransmitPanel {
     /**
      * @param {{clock: import('../slot_clock.js').SlotClock, transmitter: import('../tx.js').Transmitter,
      *          qso: import('../qso_controller.js').QsoController, radio: import('../radio/radio_control.js').RadioControl,
-     *          dial: import('../dial.js').Dial, testMode: () => boolean, waterfall: import('../waterfall.js').Waterfall,
+     *          dial: import('../dial.js').Dial, country: import('../country_check.js').CountryCheck, testMode: () => boolean, waterfall: import('../waterfall.js').Waterfall,
      *          onError: (message: string) => void, nameDial: (hz: number) => string, onAnswerChange: (answer: object) => void,
-     *          onDeselect: () => void, onSetClear: () => string|null}} options
+     *          onDeselect: () => void, onSetClear: () => string|null, goTo: (id: string) => void}} options
      *   nameDial: a dial frequency's band, or the frequency where the band isn't enough
      *   onAnswerChange: the Answer button for the selected message (see BandActivity.setAnswer)
      *   onSetClear: moves the transmit frequency to a clear spot, and returns the text of the result
      *   onDeselect: the selected message's QSO is complete, so it is no longer selected
+     *   goTo: shows a field that can be anywhere on the page, and moves the focus to it
      */
-    constructor({ clock, transmitter, qso, radio, dial, testMode, waterfall, onError, nameDial, onAnswerChange, onDeselect, onSetClear }) {
-        Object.assign(this, { clock, transmitter, qso, radio, dial, testMode, waterfall, onError, nameDial, onAnswerChange, onDeselect, onSetClear });
+    constructor({ clock, transmitter, qso, radio, dial, country, testMode, waterfall, onError, nameDial, onAnswerChange, onDeselect, onSetClear, goTo }) {
+        Object.assign(this, { clock, transmitter, qso, radio, dial, country, testMode, waterfall, onError, nameDial, onAnswerChange, onDeselect, onSetClear, goTo });
         this.selectedDecode = null;
         this.answered = null; // the last decode answered
         this.banner = new TxBanner({ clock, transmitter, qso, testMode });
@@ -86,8 +92,8 @@ export class TransmitPanel {
         const { transmitter, qso, radio } = this;
         const txFreq = $('tx-freq');
         txFreq.value = store.get('txFreq', '1500');
-        txFreq.addEventListener('change', () => this.setTxFreq(Number(txFreq.value)));
-        this.setTxFreq(Number(txFreq.value));
+        this.applyTxFreq(Number(txFreq.value)); // later changes: see TxFreqPicker
+        $('tx-limit-confirm').addEventListener('change', (e) => this.country.confirm(this.warning, e.target.checked));
 
         const level = $('tx-level');
         level.value = store.get('txLevel', '0.5');
@@ -173,20 +179,45 @@ export class TransmitPanel {
         return output?.ptt ? output : null;
     }
 
-    /** What has to be done before the page can transmit: see BLOCKED and HACKRF_BLOCKED. */
-    get blocker() {
-        return this.qso.blocker() ?? this.hackrf?.blocker ?? null;
+    /** What the country's rules have against a TX frequency now, or null. Nothing in test mode. */
+    warningAt(txHz) {
+        return this.testMode() ? null : this.country.warningFor(this.dial.hz, txHz);
     }
 
-    /** Called when the output, its input or the band changes. Turns transmit off if the HackRF can't
-        transmit any more, such as after changing to a band that the filter isn't for. */
+    get warning() { return this.warningAt(this.qso.txFreqHz); }
+
+    /** Whether the page transmits on a TX frequency now: false if the rules are against it and the
+        user hasn't confirmed that their licence or permit allows it. */
+    mayUse(txHz) {
+        const warning = this.warningAt(txHz);
+        return !warning || warning.confirmed;
+    }
+
+    /** What has to be done before the page can transmit: 'rules' (see `warning`), or see BLOCKED
+        and HACKRF_BLOCKED. */
+    get blocker() {
+        return this.qso.blocker() ?? (this.mayUse(this.qso.txFreqHz) ? null : 'rules') ?? this.hackrf?.blocker ?? null;
+    }
+
+    /** Whether choosing a dial frequency tunes what transmits. */
+    get tunesRadio() { return !!(this.hackrf || this.radio.radio); }
+
+    get transmitOn() {
+        const { qso } = this;
+        return !!(qso.enabled || qso.enabling || this.transmitter.current);
+    }
+
+    /** Called when the output, its input, the dial frequency or the country changes. Turns transmit
+        off if the page can't transmit any more, such as after changing to a band that isn't allowed
+        or that the HackRF's filter isn't for. */
     checkOutput() {
-        const { hackrf, qso } = this;
-        if (!hackrf) return;
-        hackrf.gainDb = Number($('tx-gain').value);
-        if (!hackrf.blocker || !(qso.enabled || qso.enabling || this.transmitter.current)) return;
+        const { hackrf } = this;
+        if (hackrf) hackrf.gainDb = Number($('tx-gain').value);
+        // TX frequency can have been changed since the message on air started. The panel says which rule.
+        const againstRules = [this.qso.txFreqHz, this.transmitter.current?.freqHz].some((hz) => hz != null && !this.mayUse(hz));
+        if (!(againstRules || hackrf?.blocker) || !this.transmitOn) return;
         this.halt();
-        if (hackrf.blocker === 'load') this.onError(`Transmit turned off: confirm that a dummy load or ${hackrf.band} filter is connected.`);
+        if (!againstRules && hackrf.blocker === 'load') this.onError(`Transmit turned off: confirm that a dummy load or ${hackrf.band} filter is connected.`);
     }
 
     /** A QMX is connected by CAT, and this browser can choose the audio output. */
@@ -222,9 +253,27 @@ export class TransmitPanel {
         }
     }
 
-    /** Sets my transmit audio frequency, from the field or a click in the waterfall. */
+    /**
+     * Sets my transmit audio frequency, from the field or a click in the waterfall. While transmit is
+     * on, a frequency that would stop it is refused: the click may have been a mistake.
+     * @returns {string|null} why it was refused, or null
+     */
     setTxFreq(value) {
-        const hz = Math.max(TX_FREQ_MIN_HZ, Math.min(TX_FREQ_MAX_HZ, Math.round(value || 1500)));
+        const hz = txFreqInRange(value), before = this.qso.txFreqHz;
+        if (this.transmitOn && !this.mayUse(hz)) {
+            $('tx-freq').value = before;
+            return this.warningAt(hz).text;
+        }
+        const couldUse = this.mayUse(before);
+        this.applyTxFreq(hz);
+        if (hz !== before) this.result = null; // it was about the frequency before
+        if (this.mayUse(hz) !== couldUse) this.render();
+        else this.renderWarning();
+        return null;
+    }
+
+    applyTxFreq(value) {
+        const hz = txFreqInRange(value);
         $('tx-freq').value = hz;
         store.set('txFreq', hz);
         this.qso.setTxFreq(hz);
@@ -321,15 +370,71 @@ export class TransmitPanel {
         this.qso.halt();
     }
 
+    // The line under Enable transmit is { text, onClick }: a link, or only the text without onClick.
+
     /** Set TX to clear spot, here as well: the button and its result can be out of view. */
     setClearLink() {
-        const button = Object.assign(document.createElement('button'), { type: 'button', className: 'link', textContent: 'Set TX to clear spot' });
-        button.addEventListener('click', () => {
-            this.result = this.onSetClear();
-            this.resultUntil = performance.now() + RESULT_MS;
-            $('tx-status').focus({ preventScroll: true }); // the link is replaced by the result
+        return this.setTxLink('Set TX to clear spot', () => this.onSetClear());
+    }
+
+    /** A link that sets the TX frequency. @param {() => string|null} set returns the text of the result */
+    setTxLink(text, set) {
+        return {
+            text,
+            onClick: () => {
+                this.result = set();
+                this.resultUntil = performance.now() + RESULT_MS;
+                $('tx-status').focus({ preventScroll: true }); // the link is replaced by the result
+            },
+        };
+    }
+
+    /** What is missing, with a link to the field if there is one. */
+    blockerLink(blocker, action) {
+        const { field, text } = BLOCKED[blocker] ?? HACKRF_BLOCKED[blocker];
+        return { text: text(action), onClick: field && (() => this.goTo(field)) };
+    }
+
+    /** A link to the Dial frequency list. The list can't be used until a QMX or (tr)uSDX is connected. */
+    dialLink(text, textToConnect) {
+        if ($('dial').disabled) return { text: textToConnect, onClick: () => this.goTo('rx-toggle') };
+        return { text, onClick: $('dial-field').hidden ? null : () => this.goTo('dial') };
+    }
+
+    /** The way to transmit in spite of `warning`, other than confirming it. */
+    rulesLink({ kind, fixHz }) {
+        if (kind !== 'tx' || !fixHz) {
+            return this.dialLink(
+                this.tunesRadio ? 'Choose another dial frequency to transmit' : 'Tune the radio to another frequency, then set Dial frequency',
+                'Press Start receiving to read the radio\'s frequency',
+            );
+        }
+        if (!$('tx-find').disabled) return this.setClearLink();
+        return this.setTxLink(`Set TX to ${fixHz} Hz`, () => {
+            this.setTxFreq(fixHz);
+            return `TX set to ${fixHz} Hz`;
         });
-        return button;
+    }
+
+    /** What the user has to set before the country's rules can be checked, or null. */
+    uncheckedLink() {
+        const { country } = this;
+        if (this.testMode() || country.chosen === OTHER_COUNTRY) return null;
+        if (!country.code) return { text: 'Rules not checked: set Country', onClick: () => this.goTo('my-country') };
+        if (this.dial.hz || $('dial-field').hidden) return null;
+        return this.dialLink('Rules not checked: set Dial frequency', 'Rules not checked: press Start receiving');
+    }
+
+    /** What the country's rules have against transmitting now, above Enable transmit. */
+    renderWarning() {
+        const { warning } = this;
+        $('tx-limit').hidden = !warning;
+        if (!warning) return;
+        const text = $('tx-limit-text');
+        if (text.textContent !== warning.text) text.textContent = warning.text; // read out once
+        $('tx-limit-confirm').checked = warning.confirmed;
+        $('tx-limit-claim').textContent = `My licence or permit allows ${warning.claim}`;
+        $('tx-limit-date').textContent = `Based on the rules as of ${RULES_CHECKED_ON}`;
     }
 
     /** A decoded message chosen in Band activity (null to clear). */
@@ -401,7 +506,7 @@ export class TransmitPanel {
         const toAnswer = !hidden && !qsoWith && d !== this.answered;
         answer.classList.toggle('primary', toAnswer);
         $('call-cq').classList.toggle('primary', !toAnswer && !qso.next && !blocker);
-        this.onAnswerChange({ hidden, label, blocker: blockerLink(blocker, 'answer'), primary: toAnswer });
+        this.onAnswerChange({ hidden, label, blocker: blocker && toNode(this.blockerLink(blocker, 'answer')), primary: toAnswer });
         const enable = $('tx-enable');
         // The first word of a message is the station it is for, or CQ.
         const to = qso.next?.text.split(' ')[0].replace(/[<>]/g, '');
@@ -432,6 +537,7 @@ export class TransmitPanel {
             button.setAttribute('aria-pressed', String(!!msgs && key === qso.next?.key));
         }
         this.renderSettingsSummary();
+        this.renderWarning();
         this.renderHelp();
         this.renderTransmitting();
     }
@@ -444,16 +550,17 @@ export class TransmitPanel {
         $('tx-output-field').hidden = usb || qmx || !!hackrf;
         $('tx-level-field').hidden = this.radio.isQmx || !!hackrf;
         $('tx-gain-field').hidden = !hackrf;
-        $('tx-load-field').hidden = !hackrf?.band;
+        // After the country's rules, so that there is one thing to confirm at a time.
+        $('tx-load-field').hidden = !hackrf?.band || !this.mayUse(this.qso.txFreqHz);
         if (hackrf?.band) {
             $('tx-load').checked = !hackrf.blocker;
             $('tx-load-text').textContent = `Dummy load or ${hackrf.band} filter connected`;
         }
-        $('tx-help').textContent = hackrf ? 'Transmits from the HackRF\'s antenna socket. Transmitting needs an amateur radio licence.'
-            : usb ? 'Transmit audio goes to the (tr)uSDX over the USB cable. Transmitting needs an amateur radio licence.'
-            : qmx ? 'Transmit audio goes to the QMX over the USB cable. Set the QMX\'s volume to 100% in the computer\'s sound settings: the QMX does not transmit if the audio level is below 80%. Transmitting needs an amateur radio licence.' : this.testMode()
+        $('tx-help').textContent = hackrf ? `Transmits from the HackRF's antenna socket. ${LICENCE}`
+            : usb ? `Transmit audio goes to the (tr)uSDX over the USB cable. ${LICENCE}`
+            : qmx ? `Transmit audio goes to the QMX over the USB cable. Set the QMX's volume to 100% in the computer's sound settings: the QMX does not transmit if the audio level is below 80%. ${LICENCE}` : this.testMode()
             ? `The simulated station ${PARTNER.call} receives your messages, calls CQ, and answers your CQ.`
-            : `Audio output: ${$('tx-output').selectedOptions[0]?.textContent}. PTT: ${this.radio.pttDescription}. Transmitting needs an amateur radio licence.`;
+            : `Audio output: ${$('tx-output').selectedOptions[0]?.textContent}. PTT: ${this.radio.pttDescription}. ${LICENCE}`;
     }
 
     /** What changes with time: the banner, and the line under Enable transmit. Called
@@ -478,13 +585,16 @@ export class TransmitPanel {
         const blocker = qso.enabled ? null : this.blocker;
         const setClear = qso.cqPaused && this.txOccupied && !$('tx-find').disabled;
         if (qso.enabled || performance.now() > this.resultUntil) this.result = null;
-        const status = blocker ? `missing ${blocker}`
-            : this.result ? this.result
-            : setClear ? 'set clear'
-            : qso.enabled ? 'To stop, press Halt TX.'
-            : qso.next ? 'Transmit is off' : 'Transmit is off: no message to send';
-        if (status === this.status) return; // so that the link isn't replaced while it is being pressed
+        const status = blocker === 'rules' ? this.rulesLink(this.warning)
+            : blocker ? this.blockerLink(blocker, 'transmit')
+            : this.result ? { text: this.result }
+            : setClear ? this.setClearLink()
+            : qso.enabled ? { text: 'To stop, press Halt TX.' }
+            : !qso.next ? { text: 'Transmit is off: no message to send' }
+            : this.uncheckedLink() ?? { text: 'Transmit is off' };
+        // Not when it is the same, so that the link isn't replaced while it is being pressed.
+        if (status.text === this.status?.text && !status.onClick === !this.status.onClick) return;
         this.status = status;
-        $('tx-status').replaceChildren(blocker ? blockerLink(blocker, 'transmit') : status === 'set clear' ? this.setClearLink() : status);
+        $('tx-status').replaceChildren(toNode(status));
     }
 }

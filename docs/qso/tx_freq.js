@@ -13,8 +13,8 @@ export function snapTxFreq(hz) {
 
 // Many SSB filters pass about 300 to 2700 Hz, so only that part is searched. If the receiver's
 // filter is narrower, the noise at the ends of this range is much weaker than anywhere else.
-const SEARCH_FROM_HZ = 300;
-const SEARCH_TO_HZ = 2700 - SIGNAL_HZ;
+export const FIND_FROM_HZ = 300;
+export const FIND_TO_HZ = 2700 - SIGNAL_HZ;
 const OUTSIDE_FILTER = 0.25;  // 6 dB weaker
 const SIGNAL_RATIO = 1.4;     // average power in 50 Hz, relative to the noise there: a signal of about -17 dB SNR
 const CARRIER_RATIO = 1.6;    // noise in 50 Hz, relative to the quietest places nearby: a carrier or other steady signal
@@ -36,7 +36,7 @@ const quantile = (values, q) => [...values].sort((a, b) => a - b)[Math.floor(q *
  */
 function findSignals({ slots, minFreq, binHz }) {
     const freqs = [];
-    for (let hz = SEARCH_FROM_HZ; hz <= SEARCH_TO_HZ; hz += STEP_HZ) freqs.push(hz);
+    for (let hz = FIND_FROM_HZ; hz <= FIND_TO_HZ; hz += STEP_HZ) freqs.push(hz);
     const near = NEARBY_HZ / STEP_HZ;
     const level = freqs.map(() => 0); // in the slot with the strongest signal: 1 or more is a signal
     const usable = freqs.map(() => true);
@@ -121,9 +121,9 @@ export function occupantOf(slots, hz) {
  */
 export function isOccupied(input, hz) {
     const around = [hz - STEP_HZ, hz, hz + STEP_HZ];
-    if (!input.slots.length || !around.every((f) => overlapsDecode(input.slots, f) || (f >= SEARCH_FROM_HZ && f <= SEARCH_TO_HZ))) return false;
+    if (!input.slots.length || !around.every((f) => overlapsDecode(input.slots, f) || (f >= FIND_FROM_HZ && f <= FIND_TO_HZ))) return false;
     const { level } = findSignals(input);
-    return around.every((f) => overlapsDecode(input.slots, f) || level[Math.round((f - SEARCH_FROM_HZ) / STEP_HZ)] >= OCCUPIED_LEVEL);
+    return around.every((f) => overlapsDecode(input.slots, f) || level[Math.round((f - FIND_FROM_HZ) / STEP_HZ)] >= OCCUPIED_LEVEL);
 }
 
 /**
@@ -134,13 +134,19 @@ export function isOccupied(input, hz) {
  * @param {number} input.minFreq frequency of a row's first value
  * @param {number} input.binHz distance between a row's values
  * @param {number} input.current my transmit frequency now
- * @returns {{hz: number, result: 'moved'|'kept'|'busy'}|null} 'kept': the current frequency is
- *   clear; 'busy': there is no clear one, and hz has the weakest signals. Null without slots.
+ * @param {(hz: number) => boolean} input.allowed the frequencies to choose from
+ * @returns {{hz: number, result: 'moved'|'kept'|'busy'|'notAllowed'}|null} 'kept': the current
+ *   frequency is clear; 'busy': there is no clear one, and hz has the weakest signals; 'notAllowed':
+ *   none of the frequencies searched is allowed, and hz is the current one. Null without slots.
  */
-export function findClearTxFreq({ slots, minFreq, binHz, current }) {
+export function findClearTxFreq({ slots, minFreq, binHz, current, allowed = () => true }) {
     if (!slots.length) return null;
     const { freqs, level, decoded, usable } = findSignals({ slots, minFreq, binHz });
-    const clear = freqs.map((_, i) => usable[i] && !decoded[i] && level[i] < 1);
+    const mayUse = freqs.map(allowed);
+    // Rather outside the receiver's filter than on a frequency that isn't allowed.
+    const choose = [freqs.map((_, i) => usable[i] && mayUse[i]), mayUse].find((c) => c.includes(true));
+    if (!choose) return { hz: current, result: 'notAllowed' };
+    const clear = freqs.map((_, i) => choose[i] && !decoded[i] && level[i] < 1);
     let best = null; // the longest run of clear frequencies
     let own = null;  // the run that has the current frequency
     for (let i = 0; i < freqs.length; i++) {
@@ -152,7 +158,7 @@ export function findClearTxFreq({ slots, minFreq, binHz, current }) {
         if (current >= run.from && current <= run.to) own = run;
     }
     if (!best) {
-        const candidates = freqs.map((hz, i) => ({ hz, i })).filter(({ i }) => usable[i]);
+        const candidates = freqs.map((hz, i) => ({ hz, i })).filter(({ i }) => choose[i]);
         candidates.sort((a, b) => decoded[a.i] - decoded[b.i] || level[a.i] - level[b.i]);
         return { hz: candidates[0].hz, result: 'busy' };
     }

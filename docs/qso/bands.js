@@ -8,8 +8,9 @@
  *
  * usedIn: the heading that the frequency is listed under. It is set for bands that many countries
  * don't allow (for example, Australia and Japan have no 60 m band), and for frequencies that one
- * country uses besides or instead of the usual ones. These frequencies come last. The page doesn't check
- * whether transmitting is allowed.
+ * country uses besides or instead of the usual ones. These frequencies come last.
+ * someCountries: the heading is only for when the page doesn't know the user's country (see
+ * CountryCheck.dialChoices).
  */
 export const FT8_DIAL_FREQUENCIES = [
     { hz: 1840000 },
@@ -24,14 +25,14 @@ export const FT8_DIAL_FREQUENCIES = [
     { hz: 50313000 },
     { hz: 144174000 },
     { hz: 432174000 },
-    { hz: 5357000, usedIn: 'Some countries only' },
-    { hz: 70154000, usedIn: 'Some countries in ITU Region 1' },
-    { hz: 222174000, usedIn: 'Some countries in ITU Region 2' },
-    { hz: 432313000, usedIn: 'Australia only' },
-    { hz: 3531000, usedIn: 'Japan only' },
-    { hz: 7041000, usedIn: 'Japan only' },
-    { hz: 144460000, usedIn: 'Japan only' },
-    { hz: 430510000, usedIn: 'Japan only' },
+    { hz: 5357000, usedIn: 'Used in some countries', someCountries: true },
+    { hz: 70154000, usedIn: 'Used in some countries of ITU Region 1', someCountries: true },
+    { hz: 222174000, usedIn: 'Used in some countries of ITU Region 2', someCountries: true },
+    { hz: 432313000, usedIn: 'Used in Australia' },
+    { hz: 3531000, usedIn: 'Used in Japan' },
+    { hz: 7041000, usedIn: 'Used in Japan' },
+    { hz: 144460000, usedIn: 'Used in Japan' },
+    { hz: 430510000, usedIn: 'Used in Japan' },
 ];
 
 // Band edges in Hz, as in the ADIF specification's Band enumeration (HF to 70 cm).
@@ -62,6 +63,12 @@ export function adifBand(hz) {
 /** Band name as the page shows it, e.g. '20 m'; null outside the bands. */
 export function bandName(hz) {
     return bandLabel(adifBand(hz));
+}
+
+/** e.g. "14.074 MHz"; more decimals only when the frequency needs them ("14.0745 MHz"). */
+export function formatMHz(hz, digits) {
+    if (digits == null) digits = hz % 1000 === 0 ? 3 : hz % 100 === 0 ? 4 : 6;
+    return `${(hz / 1e6).toFixed(digits)}\u00a0MHz`; // no line break before the unit
 }
 
 /** An ADIF band name as the page shows it: '20m' is '20 m'. */

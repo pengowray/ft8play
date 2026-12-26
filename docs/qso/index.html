@@ -160,16 +160,23 @@
     <section class="qso" aria-labelledby="qso-heading">
         <h2 id="qso-heading">Transmit</h2>
         <p id="tx-test-note" class="tx-test-note" hidden>Test mode: nothing is transmitted.</p>
-        <p id="station-line" class="station-line" hidden>My station: <strong id="station-text"></strong> <button type="button" id="station-edit" class="icon" title="Edit My call and My grid. Both are saved in this browser."></button></p>
+        <p id="station-line" class="station-line" hidden>My station: <strong id="station-text"></strong> <button type="button" id="station-edit" class="icon" title="Edit My call, My grid and Country. They are saved in this browser."></button></p>
         <div id="station-form">
             <div class="station-fields">
                 <label>My call <input id="my-call" autocomplete="off" spellcheck="false" placeholder="e.g. K1ABC"></label>
                 <label>My grid <input id="my-grid" autocomplete="off" spellcheck="false" placeholder="e.g. FN42"></label>
+                <label>Country you transmit from <select id="my-country"></select></label>
                 <button type="button" id="station-done">Done</button>
             </div>
-            <p class="help station-help">My call and My grid are saved in this browser only.</p>
+            <p class="help station-help">The page blocks transmitting on frequencies that amateurs in this country are not allowed to use. It does not check licence class or power.</p>
+            <p class="help station-help">Saved in this browser only.</p>
         </div>
         <p id="qso-state" class="qso-state">Not in a QSO</p>
+        <div id="tx-limit" class="tx-load" hidden>
+            <p id="tx-limit-text" class="tx-limit-text" role="status"></p>
+            <label><input type="checkbox" id="tx-limit-confirm" aria-describedby="tx-limit-text"> <span id="tx-limit-claim"></span></label>
+            <p id="tx-limit-date" class="field-note"></p>
+        </div>
         <div id="tx-load-field" class="tx-load" hidden>
             <label><input type="checkbox" id="tx-load" aria-describedby="tx-load-why"> <span id="tx-load-text"></span></label>
             <p id="tx-load-why" class="field-note">The HackRF transmits harmonics, so an antenna needs a low-pass filter for the band.</p>
