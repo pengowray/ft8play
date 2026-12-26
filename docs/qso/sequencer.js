@@ -15,7 +15,7 @@
 // Answering a CQ: tx1 -> they send a report -> tx3 -> they send RR73/RRR -> tx5 -> done
 //                                            they send 73 -> done (no reply needed)
 // A QSO is logged when it is complete: after sending RR73 (tx4), or on hearing their RR73, RRR
-// or 73 after my R+report. My 73 (tx5) is still sent after an RR73 or RRR.
+// or 73 after my R+report has been on air. My 73 (tx5) is still sent after an RR73 or RRR.
 
 import { parseMessageParts } from '../ft8_parts.js';
 
@@ -43,15 +43,23 @@ export function canAnswer(decode) {
     return !!p?.from?.text && !p.from.hashed;
 }
 
+// What the other station's messages to me are called here, by their last part (see ft8_parts.js).
+const RECEIVED_AS = { grid: 'grid', none: 'grid', report: 'report', 'R-report': 'R-report', RRR: 'RR73', RR73: 'RR73', 73: '73' };
+
 export class Sequencer {
     /**
-     * @param {{myCall: string, myGrid?: string, maxRepeats?: number}} options
+     * @param {{myCall: string, myGrid?: string, maxRepeats?: number, now?: () => number,
+     *   canSend?: (call: string) => boolean, previous?: object, unfinished?: (call: string) => object|null}} options
      *   maxRepeats: transmissions without an answer before giving up (WSJT-X's default
      *   watchdog is 6 minutes, 12 FT8 transmissions)
      *   now: the time in ms, for the log (the page passes its corrected clock)
+     *   canSend: whether messages to a station with this callsign can be sent
+     *   previous: log entry of the QSO before this one, if its station may still repeat its last message
+     *   unfinished: { sentReport, dxGrid, startTime } of a QSO with this station that the user stopped
+     *   after I had sent a report, or null
      */
-    constructor({ myCall, myGrid = '', maxRepeats = 12, now = () => Date.now() }) {
-        this.now = now;
+    constructor({ myCall, myGrid = '', maxRepeats = 12, now = () => Date.now(), canSend = () => true, previous = null, unfinished = () => null }) {
+        Object.assign(this, { now, canSend, previous, unfinished });
         this.myCall = myCall.toUpperCase();
         this.myGrid = (myGrid || '').toUpperCase().slice(0, 4);
         this.maxRepeats = maxRepeats;
@@ -61,16 +69,63 @@ export class Sequencer {
     reset() {
         this.gaveUp = false;
         this.state = STATE.IDLE;
-        this.dxCall = null;
-        this.dxGrid = null;
-        this.startTime = null;      // when the QSO with dxCall began (ms)
-        this.sentReport = null;     // report I send, e.g. '-11'
-        this.rcvdReport = null;     // report they sent me
         this.nextKey = null;        // 'tx1'..'tx6'
         this.txEven = null;         // transmit in even (true) or odd (false) slots
         this.repeats = 0;           // transmissions since the last reply
-        this.completed = null;      // log entry of the last completed QSO
+        this.beginQso(null);
+    }
+
+    /** Forgets the last QSO, and begins one with this station. */
+    beginQso(dxCall, snr = null) {
+        this.dxCall = dxCall;
+        this.dxGrid = null;
+        this.startTime = this.now(); // ms
+        this.sentReport = dxCall && formatReport(snr ?? -10); // report I send, e.g. '-11'
+        this.rcvdReport = null;     // report they sent me
+        this.lastReceived = null;   // their last message: see RECEIVED_AS
+        this.chosen = null;         // a message that the user chose and that hasn't been sent yet
+        this.sentKeys = new Set();  // the messages that have been on air, at least in part
+        this.exchange = [];         // the QSO so far, for qso_steps.js: see note()
+        this.completed = null;      // the log entry, once the QSO is logged
         this.signedOff = false;     // the QSO has reached DONE (it can return to SIGNING_OFF)
+        // A message that is still on air when the next QSO begins belongs to the one before: see QsoController.
+        this.qsoNumber = (this.qsoNumber ?? 0) + 1;
+    }
+
+    /**
+     * Begins a QSO with a station that sent me a message. If that is R+report, it answers the report that
+     * I sent in a QSO that the user stopped: this QSO goes on from there.
+     */
+    beginReply(from, key, snr) {
+        this.beginQso(from, snr);
+        if (key === 'R-report') Object.assign(this, this.unfinished(from));
+    }
+
+    /** Whether my R+report, RR73 or 73 has been on air: their RR73 or 73 then completes the QSO. */
+    get acknowledged() {
+        return ['tx3', 'tx4', 'tx5'].some((key) => this.sentKeys.has(key));
+    }
+
+    /** Whether the QSO is logged and they or I have signed off. If they then call me, it is a new QSO. */
+    get over() {
+        return this.signedOff || (!!this.completed && this.lastReceived === 'RR73');
+    }
+
+    /**
+     * Whether this is the last message of the previous QSO again: they didn't hear my RR73 or 73. It is
+     * answered again, and the QSO is logged already.
+     */
+    isRepeatOfPrevious(from, key) {
+        return this.previous?.dxCall === from && (key === 'R-report' || key === 'RR73');
+    }
+
+    /** Goes back to the previous QSO, to answer this message from them again. */
+    resumePrevious(key) {
+        const { previous } = this;
+        this.beginQso(previous.dxCall);
+        Object.assign(this, { dxGrid: previous.dxGrid, sentReport: previous.sentReport, completed: previous, signedOff: true });
+        this.sentKeys.add(key === 'RR73' ? 'tx5' : 'tx4');
+        this.exchange = [{ who: 'them', key }, { who: 'log', key: 'logged' }];
     }
 
     /** The standard messages for the current DX station. */
@@ -110,13 +165,15 @@ export class Sequencer {
     answer(decode, { slotEven }) {
         if (!canAnswer(decode)) return false;
         const p = parseMessageParts(decode.bits, decode.text);
+        const from = stripHash(p.from.text);
+        if (!this.canSend(from)) return false;
+        const key = this.isToMe(p) ? RECEIVED_AS[p.tail] : null;
         this.reset();
-        this.dxCall = stripHash(p.from.text);
-        this.startTime = this.now();
+        if (this.isRepeatOfPrevious(from, key)) this.resumePrevious(key);
+        else this.beginReply(from, key, decode.snr);
         this.txEven = !slotEven;
-        this.sentReport = formatReport(decode.snr ?? -10);
         if (p.grid && (p.tail === 'grid' || p.kind === 'cq')) this.dxGrid = p.grid;
-        if (this.isToMe(p)) {
+        if (key) {
             this.onDirected(p, decode);
             if (this.state === STATE.IDLE) { this.state = STATE.CALLING; this.nextKey = 'tx1'; }
         } else {
@@ -126,29 +183,71 @@ export class Sequencer {
         return true;
     }
 
+    /**
+     * The user chose the message to send next, 'tx1' to 'tx5'. It is repeated until a reply comes, like
+     * the messages the sequencer chooses. This changes only what is sent: the QSO is still in the same
+     * state, so their RR73 logs it whatever I send.
+     */
+    choose(key) {
+        this.nextKey = this.chosen = key;
+        this.repeats = 0;
+        this.gaveUp = false;
+    }
+
+    /**
+     * Adds a message to the exchange. Each message is in it once: when one is repeated, the QSO has
+     * gone back to it, so the messages after it are removed. If the QSO is logged by then, that stays.
+     * @param {'me'|'them'|'log'} who 'log' (key 'logged'): the QSO was logged at this point
+     * @param {string} key 'tx1' to 'tx6', or for theirs 'grid', 'report', 'R-report', 'RR73' or '73'
+     */
+    note(who, key, text = '') {
+        const at = this.exchange.findIndex((m) => m.key === key);
+        if (at >= 0) this.exchange = [...this.exchange.slice(0, at), ...this.exchange.slice(at).filter((m) => m.who === 'log')];
+        this.exchange.push({ who, key, text, again: at >= 0 });
+    }
+
     isToMe(p) {
         return p.to && stripHash(p.to.text) === this.myCall;
     }
 
+    /** Whether a decode is a message to me from the station of this QSO. */
+    isFromDx(decode) {
+        const p = parseMessageParts(decode.bits, decode.text);
+        return !!p && !!this.dxCall && this.isToMe(p) && stripHash(p.from?.text) === this.dxCall;
+    }
+
     /**
      * New decodes from one slot. Returns true if the next message changed.
-     * @param {Array<{text: string, bits: string, snr: number|null}>} decodes
+     * @param {Array<{text: string, bits: string, snr: number|null, slotEven?: boolean}>} decodes
      */
     onDecodes(decodes) {
         if (this.state === STATE.IDLE) return false;
-        if (this.state === STATE.DONE && !this.dxCall) return false;
         const before = `${this.state}/${this.nextKey}/${this.dxCall}`;
         for (const d of decodes) {
             const p = parseMessageParts(d.bits, d.text);
             if (!p || !this.isToMe(p)) continue;
-            const from = stripHash(p.from?.text);
-            if (this.state === STATE.CQ && !this.dxCall) {
-                // First station to answer my CQ.
-                this.dxCall = from;
-                this.startTime = this.now();
-                this.sentReport = formatReport(d.snr ?? -10);
+            const key = RECEIVED_AS[p.tail], from = stripHash(p.from?.text);
+            if (!key || !from) continue;
+            if (this.state === STATE.CQ) {
+                // The first station to answer my CQ. An RR73 or 73 is not an answer: the QSO is complete for
+                // them. But if the previous station repeats its R+report, it hasn't received my RR73.
+                if (key === 'RR73' || key === '73' || !this.canSend(from)) continue;
+                const { exchange } = this;
+                if (this.isRepeatOfPrevious(from, key)) {
+                    this.resumePrevious(key);
+                } else {
+                    this.beginReply(from, key, d.snr);
+                    this.exchange = exchange; // my CQ
+                }
+            } else if (from !== this.dxCall) {
+                continue;
+            } else if (this.over && (key === 'grid' || key === 'report') && key !== this.lastReceived) {
+                const { dxGrid } = this;
+                this.beginQso(from, d.snr);
+                this.dxGrid = dxGrid;
             }
-            if (from !== this.dxCall) continue;
+            // I send in the slots in which they don't, also if one of us has changed slots.
+            if (d.slotEven != null) this.txEven = !d.slotEven;
             this.onDirected(p, d);
         }
         return `${this.state}/${this.nextKey}/${this.dxCall}` !== before;
@@ -156,68 +255,94 @@ export class Sequencer {
 
     /** A message from the DX station to me. */
     onDirected(p, d) {
-        this.repeats = 0;
+        const key = RECEIVED_AS[p.tail];
+        if (!key) return;
+        const repeated = key === this.lastReceived;
+        this.lastReceived = key;
         if (p.grid && p.tail === 'grid') this.dxGrid = p.grid;
-        if (d?.snr != null && !this.sentReport) this.sentReport = formatReport(d.snr);
-        switch (p.tail) {
+        if (p.report) this.rcvdReport = p.report; // it can differ from the one they sent before
+        const { state, acknowledged, sentKeys } = this;
+        if (repeated && this.chosen) { // the user has decided how to go on after this message
+            this.exchange = this.exchange.map((m) => (m.key === key ? { ...m, text: d.text } : m));
+            // They can have sent it before my R+report as well, when it didn't complete the QSO.
+            if (acknowledged && (key === 'RR73' || key === '73')) this.record();
+            return;
+        }
+        const next = (nextState, nextKey) => {
+            this.note('them', key, d.text);
+            this.state = nextState;
+            this.nextKey = nextKey;
+            this.chosen = null;
+            this.repeats = 0;
+            this.gaveUp = false;
+        };
+        switch (key) {
             case 'grid':
-            case 'none':
                 // They called me (with or without a grid): send a report.
-                this.state = STATE.REPORT_SENT;
-                this.nextKey = 'tx2';
+                next(STATE.REPORT_SENT, 'tx2');
                 break;
             case 'report':
-                this.rcvdReport = p.report;
-                this.state = STATE.ROGER_SENT;
-                this.nextKey = 'tx3';
+                next(STATE.ROGER_SENT, 'tx3');
                 break;
             case 'R-report':
                 // Also when already done: they didn't hear my RR73, so send it again.
-                this.rcvdReport = p.report;
-                this.state = STATE.SIGNING_OFF;
-                this.nextKey = 'tx4';
+                next(STATE.SIGNING_OFF, 'tx4');
                 break;
-            case 'RRR':
             case 'RR73':
                 // Also when already done: they didn't hear my 73, so send it again.
-                if (this.state === STATE.ROGER_SENT) this.record();
-                if (this.state === STATE.ROGER_SENT || this.state === STATE.CALLING || this.state === STATE.DONE) {
-                    this.state = STATE.SIGNING_OFF;
-                    this.nextKey = 'tx5';
-                }
+                if (!acknowledged && state !== STATE.DONE && !(state === STATE.CALLING && sentKeys.size)) break;
+                next(STATE.SIGNING_OFF, 'tx5');
+                if (acknowledged) this.record();
                 break;
             case '73':
-                // They signed off. If I had sent my R+report or RR73 the QSO is complete.
-                if (this.state === STATE.ROGER_SENT || this.state === STATE.SIGNING_OFF) this.complete();
+                // They signed off. The QSO is complete if I had sent my R+report or RR73, or had sent my
+                // report and received their R+report. Not if another program with my callsign made the QSO.
+                if (!acknowledged && state !== STATE.DONE && !(sentKeys.size && this.exchange.some((m) => m.key === 'R-report'))) break;
+                this.note('them', key, d.text);
+                this.complete();
                 break;
         }
     }
 
-    /** Call after each transmission, with what was sent. */
-    afterTransmit(key) {
+    /** Call when the audio of a transmission begins. Even if it is stopped, they may have received the message. */
+    onTransmitStart(key) {
+        this.sentKeys.add(key);
+    }
+
+    /**
+     * Call after each transmission, with the message and its text as it was sent. After maxRepeats
+     * without a reply, gaveUp is true: the caller stops transmitting. The message stays the next one,
+     * and a reply still counts.
+     */
+    afterTransmit(key, text = this.messages()[key]) {
+        // If the reply came, or the user chose another message, while this one was on air again, it is
+        // in the exchange already.
+        if (key === this.nextKey || !this.exchange.some((m) => m.key === key)) this.note('me', key, text);
+        this.sentKeys.add(key);
+        if (key === this.chosen) this.chosen = null;
         if (key === 'tx4' || key === 'tx5') {
-            this.complete();
+            // If a reply came or the user chose another message in the meantime, that one is still to be sent.
+            if (key === this.nextKey) this.complete(); else this.record();
             return;
         }
+        if (key !== this.nextKey) return;
         this.repeats++;
-        if (this.repeats >= this.maxRepeats) {
-            this.state = STATE.IDLE;
-            this.nextKey = null;
-            this.gaveUp = true;
-        }
+        this.gaveUp = this.repeats >= this.maxRepeats;
+        if (this.gaveUp) this.repeats = 0;
     }
 
     complete() {
         if (this.state === STATE.DONE) return;
         this.state = STATE.DONE;
-        this.nextKey = null;
+        this.nextKey = this.chosen = null;
         this.signedOff = true;
         this.record();
     }
 
     /** Makes the log entry, once per QSO. */
     record() {
-        if (this.completed?.dxCall === this.dxCall) return;
+        if (this.completed) return;
+        this.note('log', 'logged');
         this.completed = {
             dxCall: this.dxCall,
             dxGrid: this.dxGrid,

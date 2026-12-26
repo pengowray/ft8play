@@ -52,22 +52,18 @@ export class Transmitter extends EventTarget {
     }
 
     /**
-     * Packs a message as WSJT-X would.
-     * @returns {{text: string, sent: string, c77: string, tones: Uint8Array, warning: string|null}}
+     * Packs a message as WSJT-X would. Throws if FT8 can't send this text.
+     * @returns {{text: string, sent: string, c77: string, tones: Uint8Array}}
      */
     prepare(text) {
         const r = wsjtxEncode(text);
-        if (!r.success) throw new Error(`Can't send "${text}": it can't be packed into an FT8 message`);
         const sent = r.msgsent;
         const normalised = text.trim().toUpperCase().replace(/\s+/g, ' ');
-        return {
-            text: normalised,
-            sent,
-            c77: r.c77,
-            tones: bitsToTones(r.c77),
-            // e.g. free text cut to 13 characters, or a hashed call shown differently
-            warning: sent !== normalised ? `Will be sent as "${sent}"` : null,
-        };
+        // A callsign that isn't in the standard form can be sent without its prefix or suffix, and a
+        // message that isn't in a standard form is cut to 13 characters.
+        const plain = (t) => t.replace(/[<>]/g, '');
+        if (!r.success || plain(sent) !== plain(normalised)) throw new Error(`"${normalised}" can't be sent as an FT8 message`);
+        return { text: normalised, sent, c77: r.c77, tones: bitsToTones(r.c77) };
     }
 
     /** Must be called from a user gesture (click) the first time, so the browser allows audio. */

@@ -9,7 +9,8 @@
 //   - nothing is booked while mayTransmit() is false: transmitting is turned off instead
 //
 // Events (CustomEvent): 'change' (state, next message or transmitting changed),
-// 'logged' (detail: a completed QSO, with the dial and audio frequencies it was made on).
+// 'logged' (detail: a completed QSO, with the dial and audio frequencies it was made on), 'error'
+// (detail: an Error, after which transmitting is off).
 
 import { Sequencer, STATE } from './sequencer.js';
 
@@ -39,8 +40,8 @@ export class QsoController extends EventTarget {
         this.enabled = false;
         this.enabling = null;     // an unfinished enableAfter(); null once it ends or is cancelled
         this.seq = null;
-        this.override = null;     // { key, text } chosen by the user instead of the sequencer's next
         this.booked = null;       // slot index of a booked transmission
+        this.sentSlot = null;     // slot index in which `next` was last sent to its end
         this.stoppedQso = null;   // station of a QSO the user stopped before it was complete
         this.sent = [];           // my latest transmissions: { slot, text, freqHz, seq, dialHz }
         // While calling CQ, one CQ is left out now and then to receive in that slot: a radio doesn't
@@ -56,26 +57,63 @@ export class QsoController extends EventTarget {
         this.cqPaused = false;
         this.acceptedHz = null;
         this.log = [];
-        this.lastError = '';
+        this.previous = null;     // the last log entry, while its station may repeat its last message
+        // The last QSO that the user stopped after a report was sent: { dxCall, sentReport, dxGrid, startTime }
+        this.unfinished = null;
+        this.standard = new Map(); // see isStandard()
 
         this.tx.addEventListener('done', (e) => this.onTxDone(e.detail));
         this.tx.addEventListener('ptton', (e) => {
             const { slot, sent, freqHz, seq } = e.detail;
             this.sent = [...this.sent.slice(-99), { slot, text: sent, freqHz, seq, dialHz: this.dialHz() }];
         });
+        // Not at 'ptton': if the radio can't be keyed, nothing is sent.
+        this.tx.addEventListener('audiostart', (e) => {
+            const { seq, key } = e.detail;
+            if (!this.isOfThisQso(e.detail)) return;
+            seq.onTransmitStart(key);
+            // Reports are exchanged again with the station of the last QSO: its next R+report isn't a repeat.
+            if ((key === 'tx2' || key === 'tx3') && !seq.completed && seq.dxCall === this.previous?.dxCall) this.previous = null;
+        });
         for (const type of ['scheduled', 'ptton', 'audiostart', 'pttoff']) this.tx.addEventListener(type, () => this.changed());
     }
 
+    /** Whether a transmission belongs to the QSO or CQ of now, and not to one before it. */
+    isOfThisQso(tx) {
+        return !!this.seq && tx.seq === this.seq && tx.qsoNumber === this.seq.qsoNumber;
+    }
+
+    /** Whether this can be sent unchanged as a standard message (FT8 message type 1 or 2), and not as free text. */
+    isStandard(text) {
+        if (!this.standard.has(text)) {
+            let ok = false;
+            try { ok = /(001|010)$/.test(this.tx.prepare(text).c77); } catch { /* it can't be sent at all */ }
+            this.standard.set(text, ok);
+        }
+        return this.standard.get(text);
+    }
+
+    /**
+     * Whether the messages of a QSO with this station can be sent. Not if its callsign is a nonstandard
+     * one, such as VK3FABC, GB100RSGB or PJ4/K1ABC: those need other forms of the messages.
+     */
+    canSend(call) {
+        return this.isStandard(this.blocker() ? `CQ ${call} AA00` : `${call} ${this.myCall} RR73`);
+    }
+
     setStation(myCall, myGrid) {
+        const callBefore = this.myCall;
         this.myCall = (myCall || '').trim().toUpperCase();
         this.myGrid = (myGrid || '').trim().toUpperCase();
         if (this.seq && this.seq.myCall !== this.myCall) this.stopQso();
+        if (this.myCall !== callBefore) this.previous = this.unfinished = null;
         this.changed();
     }
 
-    /** What must be entered before transmit can be enabled: 'call', 'grid', or null if nothing. */
+    /** What must be entered before transmit can be enabled: 'call', 'standardCall', 'grid', or null if nothing. */
     blocker() {
         if (!this.myCall) return 'call';
+        if (!this.isStandard(`CQ ${this.myCall} AA00`)) return 'standardCall';
         if (!/^[A-R]{2}\d{2}([A-X]{2})?$/.test(this.myGrid)) return 'grid';
         return null;
     }
@@ -101,6 +139,7 @@ export class QsoController extends EventTarget {
         this.enabled = on && !this.blocker() && this.mayTransmit();
         if (this.enabled && this.cqPaused) this.acceptedHz = this.txFreqHz;
         this.cqPaused = false;
+        if (this.enabled && this.seq) this.seq.gaveUp = false; // it goes on for another maxRepeats
         if (!this.enabled) { this.restartCqCount(); this.tx.halt(); }
         this.changed();
         if (this.enabled) this.maybeBook();
@@ -111,7 +150,13 @@ export class QsoController extends EventTarget {
 
     /** The message that will be sent next. */
     get next() {
-        return this.override ?? this.seq?.next ?? null;
+        return this.seq?.next ?? null;
+    }
+
+    /** Whether the reply to my last message can still come: until its slot has been decoded. */
+    get waitingForReply() {
+        if (!this.enabled || this.tx.current || this.sentSlot == null) return false;
+        return this.clock.slotIndex() <= this.sentSlot + 1 || this.listening;
     }
 
     /** When the next message will be sent: the start of its slot (ms), or null if none will be. */
@@ -122,8 +167,14 @@ export class QsoController extends EventTarget {
         if (!this.enabled || !this.next) return null;
         let slot = this.clock.slotIndex(now) + 1;
         if (this.clock.isEvenSlot(slot) !== this.seq.txEven) slot++;
+        if (this.isReplySlot(slot)) slot += 2;
         if (this.isListenSlot(slot)) slot += 2;
         return this.clock.slotStart(slot);
+    }
+
+    /** Whether this is the slot after `next` was sent. It is one of mine only if I have changed slots since. */
+    isReplySlot(slot) {
+        return this.sentSlot != null && slot === this.sentSlot + 1;
     }
 
     /** Whether the CQ in this slot is left out. A reply to my CQ is still answered in it. */
@@ -147,16 +198,26 @@ export class QsoController extends EventTarget {
     get qsoWith() {
         const { state, seq } = this;
         if (state !== STATE.REPORT_SENT && state !== STATE.ROGER_SENT && state !== STATE.SIGNING_OFF) return null;
-        return seq.completed?.dxCall === seq.dxCall ? null : seq.dxCall;
+        return seq.completed ? null : seq.dxCall;
     }
 
     newSequencer() {
-        return new Sequencer({ myCall: this.myCall, myGrid: this.myGrid, now: () => this.clock.now() });
+        return new Sequencer({
+            // Without a nonstandard My call: a preview then has "my call" in place of messages that can't be sent.
+            myCall: this.blocker() === 'standardCall' ? '' : this.myCall, myGrid: this.myGrid, now: () => this.clock.now(),
+            canSend: (call) => this.canSend(call), previous: this.previous,
+            unfinished: (call) => {
+                if (this.unfinished?.dxCall !== call) return null;
+                const { sentReport, dxGrid, startTime } = this.unfinished;
+                return { sentReport, dxGrid, startTime };
+            },
+        });
     }
 
     /** Switches to a new CQ or QSO. A message of the previous one is stopped, even if it is on air. */
     startWith(seq) {
         this.dropQso();
+        this.sentSlot = null;
         this.stoppedQso = null;
         this.acceptedHz = null;
         this.seq = seq;
@@ -164,28 +225,39 @@ export class QsoController extends EventTarget {
         this.maybeBook();
     }
 
-    callCq({ even }) {
-        if (this.blocker()) return false;
+    /** A sequencer that is about to call CQ. Also for showing the steps before the user starts. */
+    newCq({ even }) {
         const seq = this.newSequencer();
         seq.callCq({ even });
-        this.startWith(seq);
+        return seq;
+    }
+
+    /** A sequencer that is about to answer a decode, or null if it can't be answered. Also for the steps. */
+    newAnswer(decode) {
+        const seq = this.newSequencer();
+        return seq.answer(decode, { slotEven: this.clock.isEvenSlot(decode.slot) }) ? seq : null;
+    }
+
+    callCq({ even }) {
+        if (this.blocker()) return false;
+        this.startWith(this.newCq({ even }));
         return true;
     }
 
     /** Answer a decode the user picked. If it can't be answered, the current QSO continues. */
     answer(decode) {
         if (this.blocker()) return false;
-        const seq = this.newSequencer();
-        if (!seq.answer(decode, { slotEven: this.clock.isEvenSlot(decode.slot) })) return false;
+        const seq = this.newAnswer(decode);
+        if (!seq) return false;
         this.startWith(seq);
         return true;
     }
 
-    /** Send one of the standard messages next instead of the sequencer's choice. */
+    /** The user chose the message to send next, 'tx1' to 'tx5'. */
     choose(key) {
         if (!this.seq) return;
-        this.override = { key, text: this.seq.messages()[key] };
-        this.restartCqCount(); // the chosen message is sent in the next slot
+        this.seq.choose(key);
+        this.sentSlot = null; // send it in the next slot, without waiting for a reply
         this.rebookIfChanged();
         this.changed();
         this.maybeBook();
@@ -201,9 +273,13 @@ export class QsoController extends EventTarget {
     }
 
     dropQso() {
+        const { seq } = this;
+        if (seq?.dxCall && !seq.completed && (seq.sentKeys.has('tx2') || seq.sentKeys.has('tx3'))) {
+            const { dxCall, sentReport, dxGrid, startTime } = seq;
+            this.unfinished = { dxCall, sentReport, dxGrid, startTime };
+        }
         // Before halting: onTxDone books the next message if there still is one.
         this.seq = null;
-        this.override = null;
         this.cqPaused = false;
         this.restartCqCount();
         this.tx.halt();
@@ -234,11 +310,11 @@ export class QsoController extends EventTarget {
     /** Decodes of one slot, from the receive pipeline. */
     onDecodes(result) {
         if (!this.seq || typeof result.slot !== 'number') return;
-        const decodes = result.decodes.map(d => ({ ...d, slot: result.slot }));
+        const decodes = result.decodes.map(d => ({ ...d, slot: result.slot, slotEven: this.clock.isEvenSlot(result.slot) }));
         const before = this.state;
         // Ignore my own transmissions heard back.
         if (this.seq.onDecodes(decodes.filter(d => !d.text.split(' ').slice(1, 2).includes(this.myCall)))) {
-            this.override = null;
+            this.sentSlot = null; // the reply has come
         }
         this.log.push(...this.takeCompleted());
         this.turnOffIfFinished(before);
@@ -255,7 +331,8 @@ export class QsoController extends EventTarget {
         this.listenedSlot = null;
         if (!this.enabled || !this.pauseCqIfOccupied || !this.listenBetweenCqs || this.state !== STATE.CQ) return;
         if (this.txFreqHz === this.acceptedHz || !this.occupiedIn(slot)) return;
-        this.enabled = false; // rebookIfChanged() cancels a CQ that is booked but not on air yet
+        this.enabled = false;
+        this.tx.halt(); // a CQ that began before these decodes arrived
         this.cqPaused = true;
         this.restartCqCount();
     }
@@ -266,7 +343,7 @@ export class QsoController extends EventTarget {
      * but the user has to enable transmit.
      */
     turnOffIfFinished(stateBefore) {
-        if (this.state === stateBefore || (this.state !== STATE.DONE && this.state !== STATE.IDLE)) return;
+        if (!this.seq.gaveUp && (this.state === stateBefore || this.state !== STATE.DONE)) return;
         this.enabled = false;
         this.tx.halt(); // a repeat that began before the last decodes arrived
     }
@@ -283,18 +360,31 @@ export class QsoController extends EventTarget {
         this.rebookIfChanged();
     }
 
-    /** If a booked transmission hasn't started and its message or frequency changed, replace it. */
+    /** Transmit in even or odd slots. A transmission that has started is finished. */
+    setTxEven(even) {
+        if (!this.seq) return;
+        if (even !== this.seq.txEven) this.restartCqCount(); // the slot without a CQ would be one of the others
+        this.seq.txEven = even;
+        this.rebookIfChanged();
+        this.changed();
+        this.maybeBook();
+    }
+
+    /** If a booked transmission hasn't started and its message, frequency or slot changed, replace it. */
     rebookIfChanged() {
         const tx = this.tx.current;
         if (!tx || this.clock.now() >= tx.slotStart) return;
         const next = this.next;
-        if (!next || next.text !== tx.text || tx.freqHz !== this.txFreqHz || !this.enabled) this.tx.halt();
+        if (!next || next.text !== tx.text || tx.freqHz !== this.txFreqHz || !this.enabled
+            || this.clock.isEvenSlot(tx.slot) !== this.seq.txEven) this.tx.halt();
     }
 
     takeCompleted() {
         const c = this.seq?.completed;
         if (!c || c.loggedByController) return [];
         c.loggedByController = true;
+        this.previous = c;
+        if (this.unfinished?.dxCall === c.dxCall) this.unfinished = null;
         // The frequencies of my last transmission in the QSO: the user may have changed them since.
         const last = this.sent.findLast((t) => t.seq === this.seq);
         const detail = { ...c, dialHz: last?.dialHz ?? this.dialHz(), txFreqHz: last?.freqHz ?? this.txFreqHz };
@@ -318,14 +408,20 @@ export class QsoController extends EventTarget {
             // Book only for the very next slot, so a decision can still change before then.
             if (this.clock.isEvenSlot(slot) !== this.seq.txEven) return;
         }
-        if (this.booked === slot || this.isListenSlot(slot)) return;
+        if (this.booked === slot || this.isReplySlot(slot) || this.isListenSlot(slot)) return;
+        let prepared;
         try {
-            const prepared = this.tx.prepare(next.text);
-            this.booked = slot;
-            await this.tx.schedule({ ...prepared, key: next.key, seq: this.seq }, { slot, freqHz: this.txFreqHz });
-        } catch (err) {
-            this.lastError = err.message;
-            this.changed();
+            prepared = this.tx.prepare(next.text);
+        } catch (err) { // blocker() and canSend() should have prevented this
+            this.halt();
+            this.dispatchEvent(new CustomEvent('error', { detail: err }));
+            return;
+        }
+        this.booked = slot;
+        try {
+            await this.tx.schedule({ ...prepared, key: next.key, seq: this.seq, qsoNumber: this.seq.qsoNumber }, { slot, freqHz: this.txFreqHz });
+        } catch {
+            this.changed(); // the transmitter has already reported that the audio output failed
         }
     }
 
@@ -337,10 +433,10 @@ export class QsoController extends EventTarget {
             this.maybeBook();
             return;
         }
-        if (!tx.halted && this.seq && tx.seq === this.seq) {
+        if (!tx.halted && this.isOfThisQso(tx)) {
             const before = this.state;
-            this.seq.afterTransmit(tx.key);
-            this.override = null;
+            this.seq.afterTransmit(tx.key, tx.sent);
+            this.sentSlot = tx.key === this.seq.nextKey ? tx.slot : null; // not if another message has been chosen
             this.log.push(...this.takeCompleted());
             this.turnOffIfFinished(before);
             if (this.state === STATE.CQ && ++this.cqsInARow >= this.cqsBeforeListening) {

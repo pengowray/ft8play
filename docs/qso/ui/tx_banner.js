@@ -65,7 +65,7 @@ export class TxBanner {
         // a little longer, so that a second press doesn't land on what is behind it.
         if (sending || qso.enabled) this.until = performance.now() + STAYS_MS;
         const banner = $('tx-banner');
-        const paused = qso.cqPaused; // the user has to decide, and the panel may be out of view
+        const paused = qso.cqPaused && !sending; // the user has to decide, and the panel may be out of view
         banner.hidden = paused ? this.enableInView : performance.now() >= this.until;
         document.querySelector('.tx-banner .halt').hidden = paused;
         $('tx-banner-show').hidden = !paused;

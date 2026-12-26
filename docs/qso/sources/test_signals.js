@@ -71,15 +71,15 @@ export class TestSignalSource {
     partnerMessage(slot) {
         const p = this.partner;
         for (const t of this.transmissions.filter(t => t.slot === slot - 1 && !t.tx?.halted)) {
-            const d = { text: t.sent, bits: t.c77, snr: -9 + Math.round(this.random() * 6) };
+            const d = { text: t.sent, bits: t.c77, snr: -9 + Math.round(this.random() * 6), slotEven: this.clock.isEvenSlot(slot - 1) };
             if (p.state === STATE.CQ && !p.dxCall && d.text.startsWith('CQ ')) {
-                p.answer(d, { slotEven: this.clock.isEvenSlot(slot - 1) }); // answer a CQ heard
+                p.answer(d, d); // answer a CQ heard
             } else {
                 p.onDecodes([d]);
             }
         }
         this.transmissions = this.transmissions.filter(t => t.slot >= slot - 1);
-        if (p.state === STATE.DONE || p.state === STATE.IDLE) {
+        if (p.state === STATE.DONE || p.gaveUp) {
             // Rest for two slots after a QSO (or after giving up), then call CQ again.
             if (++this.partnerIdleSlots >= 2) { p.callCq({ even: false }); this.partnerIdleSlots = 0; }
             return null;

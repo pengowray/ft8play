@@ -171,7 +171,9 @@
             <p class="help station-help">The page blocks transmitting on frequencies that amateurs in this country are not allowed to use. It does not check licence class or power.</p>
             <p class="help station-help">Saved in this browser only.</p>
         </div>
-        <p id="qso-state" class="qso-state">Not in a QSO</p>
+        <div class="qso-state"><h3 id="qso-state"></h3><span id="qso-duration"></span></div>
+        <ol id="qso-steps" class="steps" aria-labelledby="qso-state"></ol>
+        <p id="qso-news" class="visually-hidden" role="status"></p>
         <div id="tx-limit" class="tx-load" hidden>
             <p id="tx-limit-text" class="tx-limit-text" role="status"></p>
             <label><input type="checkbox" id="tx-limit-confirm" aria-describedby="tx-limit-text"> <span id="tx-limit-claim"></span></label>
@@ -188,10 +190,6 @@
             <button type="button" id="stop-qso" hidden></button>
             <button type="button" id="answer" hidden></button>
         </div>
-        <div id="tx-messages" hidden>
-            <p id="tx-messages-label" class="caption">Choose the next message</p>
-            <ol class="tx-messages" aria-labelledby="tx-messages-label"></ol>
-        </div>
         <details class="tx-fold">
         <summary>Settings: <span id="tx-settings-summary"></span><span id="tx-settings-level"></span></summary>
         <div class="tx-settings">
@@ -206,6 +204,10 @@
             <label id="tx-gain-field" hidden>TX gain <span class="tx-level"><input type="range" id="tx-gain" min="0" max="47" step="1" value="0"> <output id="tx-gain-value" for="tx-gain"></output></span></label>
             <label id="tx-level-field">Output level <span class="tx-level"><input type="range" id="tx-level" min="0" max="1" step="0.05" value="0.5"> <output id="tx-level-value" for="tx-level"></output></span></label>
         </div>
+        </details>
+        <details id="tx-messages" class="tx-fold" hidden>
+            <summary id="tx-messages-label">Choose the next message</summary>
+            <ol class="tx-messages" aria-labelledby="tx-messages-label"></ol>
         </details>
         <p id="tx-help" class="help"></p>
     </section>

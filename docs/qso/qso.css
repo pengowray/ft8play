@@ -203,6 +203,7 @@ button.quiet:hover:not(:disabled) { color: var(--text); text-decoration: underli
 .ba-elsewhere .ba-tag:not(.ba-simulated), .ba-own .ba-tag { background: none; color: var(--muted); padding: 1px 0; }
 .ba-cq .ba-tag { background: none; color: var(--cq-text); padding: 1px 0; }
 .ba-msg .ba-tag.ba-worked { background: none; color: var(--muted); padding: 1px 0; }
+.ba-to-me .ba-tag.ba-worked { color: var(--text); } /* --muted has too little contrast on --to-me-bg */
 .ba-msg .ba-tag.ba-new-band { background: none; color: var(--cq-text); padding: 1px 0; }
 .ba-tag.ba-simulated, .ba-msg .ba-tag.ba-simulated { background: var(--test-edge); color: var(--test-edge-text); padding: 1px 6px; }
 .ba-empty { color: var(--muted); }
@@ -318,7 +319,31 @@ button.halt { font-weight: 700; }
     .band-activity tbody .ba-answer td { display: table-cell; text-align: left; white-space: normal; padding: 6px 5px 10px; }
     .ba-answer .tx-blocker { margin: 2px 0 0; }
 }
-.qso-state { font-weight: 600; margin: 0 0 8px; }
+.qso-state { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin: 0 0 4px; }
+.qso-state h3 { font-size: 14px; margin: 0; }
+.qso-state span { font-size: 13px; color: var(--muted); white-space: nowrap; }
+/* The steps of the QSO: 6 rows of 24 px, and 20 px for the label of the current step. The list is always
+   this high, also with fewer steps or no current one, so that the buttons below it don't move. */
+.steps { list-style: none; margin: 0 -6px 10px; padding: 0; min-height: 164px; }
+.step { display: grid; grid-template: 24px / 14px 2em minmax(0, 1fr); align-items: center; column-gap: 6px; padding: 0 6px; font-size: 14px; color: var(--muted); }
+.step.done { color: var(--text); }
+.step.now { grid-template-rows: 24px 20px; border-radius: 5px; background: var(--slot-bg); color: var(--text); }
+.step > * { grid-row: 1; }
+.step-mark { grid-column: 1; display: flex; }
+.step .tx-key { grid-column: 2; color: var(--muted); font: 600 12px system-ui, sans-serif; }
+.step-text { grid-column: 3; font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; white-space: nowrap; overflow: hidden; }
+.step-text i { font: italic 13px system-ui, sans-serif; }
+/* When the QSO is logged. This is not a message, so it is in the page's font and under the message that logs the QSO. */
+.step.log .step-text { font: 13px system-ui, sans-serif; }
+.step.log.done .step-text { color: var(--cq-text); font-weight: 600; }
+.step-label { grid-column: 2 / -1; grid-row: 2; align-self: start; display: flex; justify-content: space-between; gap: 8px; font-size: 13px; line-height: 20px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.step-label.sending strong { align-self: center; padding: 0 7px; border-radius: 9px; font-size: 12px; line-height: 17px; background: var(--test-edge); color: var(--test-edge-text); }
+.transmitting .step-label.sending strong { background: var(--on-air); color: #fff; }
+/* Under my message, but above theirs: the label then stays in one place, between the two, while a
+   message is sent again and again without a reply. */
+.step.now.them { grid-template-rows: 20px 24px; }
+.step.now.them > * { grid-row: 2; }
+.step.now.them > .step-label, .step.now.them > .step-mark { grid-row: 1; align-self: end; } /* the arrow is beside the label */
 /* Enable transmit fills the row. It is filled (primary) while
    a message is waiting for it, and outlined in green while transmit is enabled. */
 .tx-enable { display: block; width: 100%; margin-bottom: 8px; min-height: 56px; padding-block: 4px; font-weight: 600; font-size: 15px; }
@@ -327,7 +352,6 @@ button.halt { font-weight: 700; }
 .tx-enable.on::before { content: "● "; color: var(--on); }
 .qso-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
 .tx-messages { list-style: none; margin: 0 0 10px; padding: 0; border: 1px solid var(--line); border-radius: 6px; }
-#tx-messages .caption { margin: 0 0 4px; }
 .tx-messages li:not([hidden]) + li { border-top: 1px solid var(--line); }
 .tx-messages button {
     display: flex; gap: 8px; align-items: center; width: 100%; padding: 6px 8px; min-height: 34px; text-align: left;
@@ -339,11 +363,7 @@ button.halt { font-weight: 700; }
 .tx-messages .tx-key { color: var(--muted); font: 600 12px system-ui, sans-serif; width: 2.4em; }
 .tx-messages button[aria-pressed="true"] .tx-key { color: inherit; }
 @media (max-width: 640px) { .tx-messages button { min-height: 40px; } } /* easier to press */
-.tx-tag { margin-left: auto; font: 600 11px system-ui, sans-serif; padding: 1px 6px; border-radius: 9px; background: var(--accent); color: var(--accent-text); }
-.tx-tag:empty { display: none; }
-.tx-tag.sending { background: var(--test-edge); color: var(--test-edge-text); }
-.transmitting .tx-tag.sending { background: var(--on-air); color: #fff; }
-.tx-fold { border: 0; padding: 0; margin: 0; }
+.tx-fold, #tx-messages { border: 0; padding: 0; margin: 0; }
 .tx-fold summary { cursor: pointer; font-size: 14px; padding: 6px 0; }
 .tx-fold[open] summary { margin-bottom: 4px; }
 #tx-settings-level.no-room { display: none; } /* "(occupied)" takes its place, on one line */

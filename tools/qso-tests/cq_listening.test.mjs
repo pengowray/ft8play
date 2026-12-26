@@ -15,7 +15,7 @@ function decode(text, snr = -10) {
 /** A transmitter that only keeps track of what is booked. */
 class StubTransmitter extends EventTarget {
     current = null;
-    prepare(text) { return { text, sent: text }; }
+    prepare(text) { return { text, sent: text, c77: decode(text).bits }; }
     async schedule(prepared, { slot, freqHz }) { this.current = { ...prepared, slot, freqHz, slotStart: slot * 15000 }; }
     emit(type, detail) { this.dispatchEvent(new CustomEvent(type, { detail })); }
     end(halted) { const tx = this.current; this.current = null; if (tx) this.emit('done', { ...tx, halted }); }
@@ -90,11 +90,11 @@ test('a reply to the fifth CQ is answered in the slot that would have been witho
     assert.equal(await runSlot(12), 'W9XYZ K1ABC -05');
 });
 
-test('Halt TX, and choosing a message, start the count again', async () => {
+test('Halt TX starts the count again', async () => {
     const { qso, runSlot } = setUp();
     qso.callCq({ even: true });
     for (let slot = 2; slot <= 10; slot++) await runSlot(slot);
-    await runSlot(11, { during: () => qso.choose('tx6') });
+    await runSlot(11, { during: () => { qso.halt(); qso.setEnabled(true); } });
     assert.equal(await runSlot(12), 'CQ K1ABC FN42');
     qso.halt();
     assert.equal(qso.cqsInARow, 0);

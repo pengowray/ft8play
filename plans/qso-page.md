@@ -1,10 +1,21 @@
 # Plan: two-way FT8 page (TX and RX)
 
-Status: steps 1 to 5 below are built at `docs/qso/` (live at /qso/), tested here with simulated inputs only. Written 2026-10-13, updated 2026-10-29.
+Status: steps 1 to 5 below are built at `docs/qso/` (live at /qso/), tested here with simulated inputs only. Written 2026-10-13, updated 2026-12-26.
 
 Built so far:
 - Receive: ft8_lib's decoder in wasm (`docs/ft8_rx.js`, checked against native ft8_lib on 69 recordings), slot clock with DT-based correction, inputs from a sound card, an RTL-SDR (WebUSB, `docs/vendor/webrtlsdr`), test signals, or an audio file; zoomable waterfall with decode labels; band activity.
 - Transmit: `gen_ft8wave` port, transmitter scheduled on the AudioContext clock, WSJT-X-style sequencer (Tx1 to Tx6), controller that books messages per slot, transmit panel and log; Enable transmit per QSO (it turns off when the QSO is complete), Halt TX (in the banner at the bottom of the window, which is shown all the time that transmit is on, and Escape). During a QSO, Call CQ is disabled and answering another station needs its "Abandon QSO and answer" button. Halt TX keeps the QSO; Abandon QSO (Stop CQ, Stop calling) drops it. Both turn transmit off.
+- Steps of the QSO (`docs/qso/qso_steps.js`, `docs/qso/ui/steps_list.js`): the Transmit panel lists the QSO's messages, mine and the other station's, in the order in which they are expected.
+  - Before the user presses Call CQ or Answer, the list shows what that button would start. The preview is made by the sequencer itself, so it is the same as the QSO that follows.
+  - Done messages have a tick, the current one has an arrow and says what is happening ("Sending now", "Listening for a report"), and later ones are grey. Parts that aren't known yet, such as the report, are in italics. The row "QSO will be logged" is after the message with which the page logs the QSO. A preview also says how long the QSO takes, with one message in each slot ("takes at least 75 s").
+  - The steps are only for reading. The messages Tx1 to Tx5 are in a fold, "Choose the next message", because some of them aren't in the QSO that is under way, and a mistaken press on the last step would send 73 and log the QSO. Tx6 is the Call CQ button.
+  - A message chosen there is repeated until a reply comes, as in WSJT-X. Until December 2026 it was sent once. The choice changes only what is sent: the page still knows what has been sent and received, so that RR73 or 73 logs the QSO whatever was chosen, if my R+report has been on air. If the other station repeats its last message before the chosen one is sent, the choice stays.
+  - When the next message changes while another one is on air, the one on air has its own row, with the text that is being sent.
+  - If the same station calls again with its grid or a report after a complete QSO, that is a new QSO with its own log entry. If it repeats R+report or RR73 of the QSO that is logged already, RR73 or 73 is sent again and nothing is logged. That is also so after Call CQ (R+report only) and with Answer.
+  - The page sends in the slots in which the other station doesn't, also if one of them changes slots during the QSO. After the user changes slots, the slot after the last message is left free, because the reply to it comes then.
+  - If the user abandons a QSO after sending a report, and the station's R+report comes later, the log has the report and grid of the abandoned QSO.
+  - After 12 tries without a reply, transmit turns off. The message stays ready, and a late reply still counts.
+  - The list always has the height of six rows and a label, so that the buttons below it don't move.
 - Radio control: Web Serial with Kenwood TS-480 CAT (QMX, (tr)uSDX) or RTS/DTR PTT.
 - (tr)uSDX over one USB cable: receive audio, transmit audio and CAT on the same serial port (`docs/qso/radio/trusdx_stream.js`; the facts it relies on and their sources are in its header comment). The connection belongs to Radio control; the (tr)uSDX audio input connects it if needed. Transmit audio goes to `Transmitter.output`, which is the sound card, the (tr)uSDX, or nothing (test mode).
 - QMX over one USB cable: the QMX choice under Receive from connects CAT, sets Digi mode and receives from the QMX's USB sound card, which it finds by name (`docs/qso/sources/qmx_audio.js`). While a QMX is connected, transmit audio goes to its sound card too, and the user's saved audio output is used again afterwards. If exactly one QMX sound card isn't found, the user chooses the output, and transmit stays off until then.
@@ -22,9 +33,10 @@ Built so far:
   - The ranges are from each regulator's current document, checked on 2026-12-26, and named in a comment for each country. Three more were looked up and left out. Argentina's band plan lists digital modes only in some parts of 160 m, 2 m and 70 cm, and doesn't say whether FT8 may be used in the parts for RTTY. Thailand's current band list (2017) couldn't be read. India's only published licence list is from 2010 and differs from its 2025 frequency plan.
   - To check in 2027: Germany (the frequency ordinance prepares for 4 m), Italy (whether the experiments on 1810 to 1830 kHz and 4 m are renewed), Spain (contests on 1850 to 2000 kHz).
 - Receive panel: one module per input in `docs/qso/ui/inputs/` (sound card, QMX, (tr)uSDX, RTL-SDR, test signals, audio file), all with the same shape, so a new input is one new module.
-- Node tests: `node --test "tools/qso-tests/*.test.mjs"` (slot clock, receive pipeline, QSO controller, waveform, IQ to audio, resampler, sequencer, CAT, (tr)uSDX streaming, log and ADIF, dial).
+- Node tests: `node --test "tools/qso-tests/*.test.mjs"` (slot clock, receive pipeline, QSO controller, waveform, IQ to audio, resampler, sequencer, CAT, (tr)uSDX streaming, log and ADIF, dial, country rules, steps of the QSO).
 
 Known limits:
+- Nonstandard callsigns are not supported for transmitting, as My call or as the station to answer: 4 letters after the digit (VK3FABC, the Australian Foundation licence), special events (GB100RSGB), and prefixes and suffixes other than /P and /R (PJ4/K1ABC). The page says so and doesn't transmit. Before, it sent such messages cut short or without the prefix. To support them, the messages need the callsign in angle brackets (`<VK3FABC> W9XYZ R-05`, which the encoder already accepts), `CQ VK3FABC` without a grid, and `parseMessageParts` has to give the `tail` of i3=4 messages (`<W9XYZ> VK3FABC RR73`).
 - Untested with real hardware: sound card input and output, RTL-SDR, CAT and PTT. Exception: (tr)uSDX CAT and keying, tested into a dummy load. Nothing has been transmitted on air.
 - Firefox sound card input is untested. If no audio arrives, check first whether Firefox runs the input AudioWorkletNode, which has no outputs and isn't connected to the destination (one fix: give it an output and connect it). Firefox and Safari have no WebUSB or Web Serial, so no RTL-SDR or radio control there.
 - The SNR scale matches synthetic signals; comparing with current WSJT-X on the same recording is still to do.
@@ -125,7 +137,7 @@ Accurate timestamps matter: DT (time offset) is measured from them, and the slot
 
 ### 5. Band activity and QSO panel (UI)
 - Left: decodes for the current and previous slots, one row per decode: UTC, SNR dB, DT s, frequency Hz, message text. Highlight lines that contain my call, CQs, and the station in QSO.
-- Right: the six standard messages (WSJT-X Tx1 to Tx6) generated from my call, my grid, DX call, DX grid and reports, each editable, with a "Next" pick.
+- Right: the steps of the QSO, and the standard messages (WSJT-X Tx1 to Tx5), generated from my call, my grid, DX call, DX grid and reports.
 - Settings: my call, my grid, TX frequency (Hz offset), RX frequency, TX on even or odd slots, receive source, transmit sink, TX level.
 - Double-click (or tap) a decode to answer it: sets DX call, picks the TX slot opposite to theirs, and selects the right next message.
 - Phone layout: band activity and the QSO panel as two views, switched with tabs, rather than squeezed side by side.
