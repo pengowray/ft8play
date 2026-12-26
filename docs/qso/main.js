@@ -38,7 +38,7 @@ const receivingNow = () => receive.kind != null && receive.kind !== 'file';
 const country = new CountryCheck({ store });
 const qso = new QsoController({
     clock, transmitter, receiving: receivingNow, occupiedIn: (slot) => txFreqPicker.occupiedIn(slot),
-    dialHz: () => dial.hz, mayTransmit: () => transmit.mayUse(qso.txFreqHz),
+    dialHz: () => dial.hz, mayTransmit: () => transmit.rules.mayUse(qso.txFreqHz),
 });
 const fakeRadio = params.has('fake-radio');
 const radio = new RadioControl({ fake: fakeRadio, clock, store: fakeRadio ? null : store });
@@ -65,7 +65,7 @@ const transmit = new TransmitPanel({
         $(id).focus(); // also scrolls to it
     },
 });
-const txFreqPicker = new TxFreqPicker({ waterfall, transmit, qso, receiving: () => receive.kind != null });
+const txFreqPicker = new TxFreqPicker({ waterfall, settings: transmit.settings, rules: transmit.rules, qso, receiving: () => receive.kind != null });
 const bandActivity = new BandActivity(document.querySelector('.band-activity'), {
     onHover: (d) => waterfall.showSignal(d ? d.freqHz : null),
     onSelect: (d) => transmit.select(d),
@@ -162,7 +162,7 @@ chooseTxOutput();
 // Signals from an earlier start, input or band say nothing about which frequencies are clear now.
 let heardKind = null;
 receive.addEventListener('change', () => {
-    if (receive.kind !== heardKind) { heardKind = receive.kind; waterfall.history.forgetSlots(); transmit.fillOutputList(); } // names are listed once the microphone is allowed
+    if (receive.kind !== heardKind) { heardKind = receive.kind; waterfall.history.forgetSlots(); transmit.settings.fillOutputList(); } // names are listed once the microphone is allowed
     txFreqPicker.render();
 });
 // A QSO or CQ doesn't carry on by itself on another band. Messages decoded after the change still

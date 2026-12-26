@@ -147,6 +147,8 @@ export class QsoController extends EventTarget {
 
     get state() { return this.seq?.state ?? STATE.IDLE; }
     get transmitting() { return this.tx.current; }
+    /** Whether transmit is on, or being turned on, or the last message is still on air. */
+    get transmitOn() { return !!(this.enabled || this.enabling || this.tx.current); }
 
     /** The message that will be sent next. */
     get next() {

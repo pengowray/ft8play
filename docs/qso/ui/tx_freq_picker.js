@@ -23,18 +23,19 @@ export class TxFreqPicker {
     /**
      * @param {object} deps
      * @param {import('../waterfall.js').Waterfall} deps.waterfall
-     * @param {import('./transmit_panel.js').TransmitPanel} deps.transmit
+     * @param {import('./tx_settings.js').TxSettings} deps.settings
+     * @param {import('./tx_rules.js').TxRules} deps.rules
      * @param {import('../qso_controller.js').QsoController} deps.qso
      * @param {() => boolean} deps.receiving
      */
-    constructor({ waterfall, transmit, qso, receiving }) {
-        Object.assign(this, { waterfall, transmit, qso, receiving });
+    constructor({ waterfall, settings, rules, qso, receiving }) {
+        Object.assign(this, { waterfall, settings, rules, qso, receiving });
         this.previous = null; // the frequency that Undo sets
         this.clicked = false; // the last change was a click
 
         waterfall.onPickFreq = (hz) => this.pick(hz);
         waterfall.onDoubleClick = () => { if (this.clicked) this.undo(); };
-        transmit.onTxChange = () => this.renderOccupied();
+        settings.onTxChange = () => this.renderOccupied();
         $('tx-find').addEventListener('click', () => this.find());
         $('tx-freq').addEventListener('change', () => this.apply(Number($('tx-freq').value), ''));
         $('tx-undo').addEventListener('click', () => {
@@ -60,7 +61,7 @@ export class TxFreqPicker {
     /** Returns the text of the result, which is also shown below the waterfall; or null. */
     find() {
         const from = this.qso.txFreqHz;
-        const found = findClearTxFreq({ ...this.input(this.slots().toFind), current: from, allowed: (hz) => this.transmit.mayUse(hz) });
+        const found = findClearTxFreq({ ...this.input(this.slots().toFind), current: from, allowed: (hz) => this.rules.mayUse(hz) });
         if (!found) return null;
         this.clicked = false;
         const text = TEXT[found.hz === from && found.result === 'busy' ? 'busyKept' : found.result](found.hz);
@@ -74,7 +75,7 @@ export class TxFreqPicker {
         const { clock, sent } = this.qso;
         return slotsToCheck((count) => this.waterfall.history.recentSlots(count), {
             sent: sent.map((t) => t.slot),
-            isMine: (slot) => clock.isEvenSlot(slot) === this.transmit.txEven,
+            isMine: (slot) => clock.isEvenSlot(slot) === this.settings.txEven,
         });
     }
 
@@ -94,7 +95,7 @@ export class TxFreqPicker {
 
     /** Sets the frequency and shows the text, with Undo to `previous`; or says why it wasn't set. */
     apply(hz, text, previous = null) {
-        const refused = this.transmit.setTxFreq(hz);
+        const refused = this.settings.setTxFreq(hz);
         if (refused) this.showMessage(TEXT.refused(refused));
         else this.showMessage(text, previous);
     }
@@ -132,6 +133,6 @@ export class TxFreqPicker {
         this.occupied = occupied;
         $('tx-find').classList.toggle('primary', occupied);
         this.waterfall.setTxOccupied(occupied, occupantOf(inMySlots, hz));
-        this.transmit.setTxOccupied(occupied, occupantOf(inMySlots, hz));
+        this.settings.setTxOccupied(occupied, occupantOf(inMySlots, hz));
     }
 }
