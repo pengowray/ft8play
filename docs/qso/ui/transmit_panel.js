@@ -5,6 +5,7 @@
 import { SOUND_CARD } from '../tx.js';
 import { STATE, canAnswer } from '../sequencer.js';
 import { senderOf } from '../../ft8_parts.js';
+import { isStandardCall } from '../callsigns.js';
 import { stepsSubject } from '../qso_steps.js';
 import { $, store } from './dom.js';
 import { StepsList } from './steps_list.js';
@@ -22,11 +23,21 @@ function dropButton(qso) {
     return null; // also when the QSO is logged and only my 73 is left to send
 }
 
-/** Why this message can't be answered, or null. One line in the panel, so that the buttons below don't move. */
+/**
+ * Why this message can't be answered: { text, title }, or null. The text is one line in the panel, so that the buttons
+ * below don't move. The tooltip (title) is optional.
+ */
 function whyNoAnswer(decode, dxCall, qso) {
-    if (!canAnswer(decode)) return 'No full callsign in this message';
-    if (!qso.canSend(dxCall)) return 'Nonstandard callsigns are not supported yet';
-    return null;
+    if (!canAnswer(decode)) return { text: decode.text.includes('<...>') ? "Sender's full callsign not received yet" : 'No full callsign in this message' };
+    if (qso.canSend(dxCall)) return null;
+    const standard = [qso.myCall, dxCall].find(isStandardCall), nonstandard = [qso.myCall, dxCall].find((c) => !isStandardCall(c));
+    const suffix = standard?.match(/\/[PR]$/)?.[0];
+    return {
+        text: `${qso.myCall || 'My call'} can't work ${dxCall} on FT8`,
+        title: suffix ? `FT8 programs don't support a QSO between a nonstandard callsign and one ending in ${suffix}. ${standard.slice(0, -2)} without ${suffix} can work ${nonstandard}.`
+            : standard ? ''
+            : "Both callsigns are nonstandard. WSJT-X and other FT8 programs don't support a QSO between them.",
+    };
 }
 
 export class TransmitPanel {
@@ -178,13 +189,14 @@ export class TransmitPanel {
         // by Enable transmit, but a new CQ from the station can be answered. I can't answer myself.
         const calling = !!d && !!qso.next && qso.state !== STATE.CQ && dx === seq.dxCall && (!seq.over || seq.isFromDx(d))
             && this.dial.isTunedTo(d.dialHz) && this.clock.isEvenSlot(d.slot) !== seq.txEven;
-        const hidden = !d || calling || (!!qsoWith && dx === qsoWith) || dx === qso.myCall;
+        const hidden = !d || calling || (!!qsoWith && dx === qsoWith) || dx === qso.myCall || qso.isOwn(d, d.slot);
         const where = d && !this.dial.isTunedTo(d.dialHz) ? ` on ${this.nameDial(d.dialHz)}` : '';
         const label = `${qsoWith ? 'Abandon QSO and answer' : 'Answer'} ${dx ?? ''}${where}`.trim();
         answer.hidden = hidden;
         answer.textContent = label;
         this.noAnswer = hidden ? null : whyNoAnswer(d, dx, qso);
         answer.disabled = !!blocker || !!this.noAnswer;
+        answer.title = this.noAnswer?.text ?? ''; // the line under Enable transmit may ask for My grid first
         // One filled button at a time: Call CQ while there is nothing else to do, Answer for a newly
         // selected message, then Enable transmit while a message is waiting to be sent. Never
         // during a QSO, which Answer would stop.
@@ -193,8 +205,10 @@ export class TransmitPanel {
         const toAnswer = newlySelected && !blocker;
         answer.classList.toggle('primary', toAnswer);
         $('call-cq').classList.toggle('primary', !toAnswer && !qso.next && !blocker);
-        const obstacle = this.noAnswer ? { text: this.noAnswer } : blocker && this.status.blockerLink(blocker, 'answer');
-        this.onAnswerChange({ hidden, label, blocker: obstacle && toNode(obstacle), primary: toAnswer });
+        const obstacle = this.noAnswer ?? (blocker && this.status.blockerLink(blocker, 'answer'));
+        // In Band activity there is room for the tooltip's text, which a phone doesn't show.
+        const inFull = obstacle?.title ? { text: `${obstacle.text}. ${obstacle.title}` } : obstacle;
+        this.onAnswerChange({ hidden, label, blocker: inFull && toNode(inFull), primary: toAnswer });
         // Not for a message selected during the last QSO: the steps show first that the QSO is complete.
         this.answerPreview = newlySelected && !(done && d === this.selectedAtEnd) ? qso.newAnswer(d) : null;
         this.cqPreview = seq ? null : qso.newCq({ even: this.settings.txEven });

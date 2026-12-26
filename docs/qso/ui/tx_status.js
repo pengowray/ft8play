@@ -1,6 +1,7 @@
 // The line under Enable transmit: why nothing can be sent, what to press next, or the result of a press. It is
-// { text, onClick }: a link, or only the text without onClick.
+// { text, title, onClick }: a link, or only the text without onClick. The tooltip (title) is optional.
 
+import { MAX_CALL_LENGTH } from '../callsigns.js';
 import { OTHER_COUNTRY } from '../country_check.js';
 import { $ } from './dom.js';
 
@@ -9,7 +10,8 @@ const RESULT_MS = 10000; // how long the result of a link that sets the TX frequ
 // What is missing (see QsoController.blocker): the field to fill in, and the text.
 const BLOCKED = {
     call: { field: 'my-call', text: (action) => `Enter My call to ${action}` },
-    standardCall: { field: 'my-call', text: () => 'My call is nonstandard: not supported yet' }, // such as VK3FABC, GB100RSGB or PJ4/K1ABC
+    validCall: { field: 'my-call', text: () => 'Enter a valid callsign in My call' },
+    shortCall: { field: 'my-call', text: () => `Shorten My call to ${MAX_CALL_LENGTH} characters or fewer` },
     grid: { field: 'my-grid', text: (action) => `Enter My grid, such as FN42, to ${action}` },
 };
 
@@ -22,8 +24,8 @@ const HACKRF_BLOCKED = {
 };
 
 /** A link, or only the text without onClick. */
-export function toNode({ text, onClick }) {
-    if (!onClick) return document.createTextNode(text);
+export function toNode({ text, title = '', onClick }) {
+    if (!onClick) return Object.assign(document.createElement('span'), { textContent: text, title });
     const button = Object.assign(document.createElement('button'), { type: 'button', className: 'link', textContent: text });
     button.addEventListener('click', onClick);
     return button;
@@ -96,7 +98,7 @@ export class TxStatus {
 
     /**
      * Call about 10 times a second.
-     * @param {{blocker: string|null, noAnswer: string|null}} now
+     * @param {{blocker: string|null, noAnswer: {text: string, title?: string}|null}} now
      *   blocker: see TransmitPanel.blocker; noAnswer: why the selected message can't be answered
      */
     render({ blocker, noAnswer }) {
@@ -109,11 +111,11 @@ export class TxStatus {
             : setClear ? this.setClearLink()
             : qso.enabled ? { text: 'To stop, press Halt TX' }
             : qso.stoppedQso ? { text: `QSO with ${qso.stoppedQso} abandoned, not logged` }
-            : !qso.next && noAnswer && $('answer').offsetParent ? { text: noAnswer } // otherwise it is beside Answer in Band activity
+            : !qso.next && noAnswer && $('answer').offsetParent ? noAnswer // otherwise it is beside Answer in Band activity
             : !qso.next ? { text: 'Call CQ or answer a station to transmit' }
             : this.uncheckedLink() ?? { text: '' }; // the current step says what to press
         // Not when it is the same, so that the link isn't replaced while it is being pressed.
-        if (status.text === this.shown?.text && !status.onClick === !this.shown.onClick) return;
+        if (status.text === this.shown?.text && status.title === this.shown.title && !status.onClick === !this.shown.onClick) return;
         this.shown = status;
         $('tx-status').replaceChildren(toNode(status));
     }

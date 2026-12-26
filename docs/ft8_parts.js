@@ -61,6 +61,7 @@ export function parseMessageParts(bits, text) {
             from: callInfo(w[1] ?? ''),
             hashedRole: iflip ? 'from' : 'to',
             signoff: w[2] ?? null, // RRR, RR73, 73 or none
+            tail: w[2] ?? 'none',  // the same, as in the standard messages
         };
     }
 

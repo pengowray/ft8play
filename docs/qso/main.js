@@ -129,7 +129,11 @@ pipeline.addEventListener('decodes', (e) => {
         clock.toDeviceTime(receivedFrom),
         clock.toDeviceTime(Math.min(start + SIGNAL_MS, receivedFrom + receivedSeconds * 1000)),
     ) : null;
-    for (const d of result.decodes) Object.assign(d, { simulated, dialHz });
+    for (const d of result.decodes) {
+        // Received back, my last message to VK3FABC would be "VK3FABC <...> 73": see callsigns.js.
+        const text = qso.ownTransmission(d, result.slot)?.text ?? d.text;
+        Object.assign(d, { text, simulated, dialHz });
+    }
     bandActivity.addSlot(result, dialHz);
     waterfall.addDecodes(result.slot, result.decodes.map((d) => ({ ...d, from: senderOf(d), kind: qso.isOwn(d, result.slot) ? 'own' : bandActivity.classify(d.text) })));
     txFreqPicker.render();
@@ -178,6 +182,7 @@ country.addEventListener('change', () => { transmit.checkOutput(); transmit.rend
 transmitter.addLoopback((tx) => { if (receive.testMode) receive.source?.hear?.(tx); });
 
 // ---- Log ----
+qso.addEventListener('change', () => pipeline.setDxCall(qso.seq?.dxCall));
 qso.addEventListener('logged', (e) => {
     const c = e.detail;
     const test = receive.testMode;

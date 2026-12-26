@@ -168,6 +168,19 @@ test('the current step while calling CQ: one CQ skipped, and paused', () => {
     assert.equal(label(seq, { cqPaused: true, occupied: false, txFreqHz: 1500 }), 'tx6 | CQ paused: TX frequency was occupied');
 });
 
+test('they call again after I signed off without a report', () => {
+    for (const call of ['K1ABC W9XYZ EN37', '<K1ABC> VK3FABC']) {
+        const seq = callingCq();
+        seq.afterTransmit('tx6');
+        seq.onDecodes([decode(call)]);
+        seq.choose('tx5');
+        seq.onTransmitStart('tx5');
+        seq.afterTransmit('tx5', seq.next.text);
+        seq.onDecodes([decode(call)]);
+        assert.equal(heading(seq, {}), `${seq.dxCall} called you again`);
+    }
+});
+
 test('they repeat their last message: the QSO goes back to mine, and stays logged', () => {
     const seq = answering('K1ABC W9XYZ R-08');
     seq.afterTransmit('tx4');

@@ -11,12 +11,23 @@ function element(tag, className, ...children) {
     return el;
 }
 
+/** The nodes of some words of a message. A callsign in < > has a tooltip. */
+function messageText(words) {
+    return words.split(/(<[^<> ]+>)/).filter(Boolean).map((part) => {
+        const call = part.match(/^<(.+)>$/)?.[1];
+        if (!call || call === '...') return part;
+        const el = element('span', '', part);
+        el.title = `Angle brackets mean that ${call} is sent as a short code (a hash). A station that hasn't received ${call} in full before sees <...> instead.`;
+        return el;
+    });
+}
+
 /** One row: see qsoSteps(). */
 function stepRow({ key, who, words, when, label, tries }) {
     const mark = element('span', 'step-mark');
     mark.innerHTML = { done: TICK_ICON, now: ARROW_ICON, later: '' }[when];
     const text = element('span', 'step-text');
-    words.forEach((w, i) => text.append(i ? ' ' : '', w.unknown ? element('i', '', w.text) : w.text));
+    words.forEach((w, i) => text.append(i ? ' ' : '', ...(w.unknown ? [element('i', '', w.text)] : messageText(w.text))));
     const row = element('li', `step ${when} ${who}`, mark,
         element('span', 'visually-hidden', { done: 'Done: ', now: '', later: 'Later: ' }[when]),
         element('span', 'tx-key', { me: key.replace('tx', 'Tx'), them: 'Rx', log: '' }[who]),

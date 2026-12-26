@@ -209,12 +209,14 @@ button.quiet:hover:not(:disabled) { color: var(--text); text-decoration: underli
 .ba-empty { color: var(--muted); }
 .band-activity tbody tr:not(.ba-slot, .ba-answer):hover { outline: 1px solid var(--line); outline-offset: -1px; }
 
-.station-line { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; margin: 0 0 8px; font-size: 14px; }
+.station-line { margin: 0 0 8px; font-size: 14px; }
+.station-line .icon { vertical-align: middle; }
 /* My call and My grid, then Country and Done. */
 .station-fields { display: grid; grid-template-columns: 1.4fr 1fr auto; gap: 8px; align-items: end; }
 .station-fields label:nth-child(2) { grid-column: 2 / -1; }
 .station-fields label:nth-child(3) { grid-column: 1 / 3; }
 .station-fields select { width: 100%; }
+.station-kind { font-weight: normal; color: var(--muted); }
 .station-help { margin: 4px 0 0; }
 .station-help:last-child { margin-bottom: 12px; }
 .station-fields label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }

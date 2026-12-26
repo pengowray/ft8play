@@ -47,14 +47,18 @@ export class StationPanel {
 
     renderLine() {
         const { country, qso } = this;
-        $('station-text').textContent = [qso.myCall, qso.myGrid, country.name].filter(Boolean).join(' · ');
+        // So that a user who has mistyped the callsign, such as VK3PG0 with a zero, notices it.
+        const nonstandard = qso.myCallIsNonstandard;
+        $('my-call-kind').hidden = $('my-grid-kind').hidden = !nonstandard;
+        const kind = nonstandard ? [Object.assign(document.createElement('span'), { className: 'station-kind', textContent: ' (nonstandard)' })] : [];
+        $('station-text').replaceChildren(qso.myCall, ...kind, ...[qso.myGrid, country.name].filter(Boolean).map((text) => ` · ${text}`));
     }
 
     done() {
         this.apply();
         const missing = this.qso.blocker();
         if (missing) {
-            $(missing === 'call' ? 'my-call' : 'my-grid').focus();
+            $(missing === 'grid' ? 'my-grid' : 'my-call').focus();
             return;
         }
         this.setOpen(false);

@@ -274,16 +274,18 @@ test('Stop QSO turns transmit off and remembers the unfinished QSO; a new QSO cl
     assert.equal(qso.stoppedQso, null);
 });
 
-test('isOwn: the same slot, text and nearly the same frequency as my transmission', () => {
+test('isOwn: the same slot, message and nearly the same frequency as my transmission', () => {
     const clock = new SlotClock({ now: () => EVEN_SLOT_MS });
     const transmitter = new Transmitter({ clock });
     const qso = new QsoController({ clock, transmitter });
-    transmitter.emit('ptton', { slot: 30000, sent: 'CQ K1ABC FN42', freqHz: 1500 });
-    const d = { text: 'CQ K1ABC FN42', freqHz: 1530 };
+    const bits = (text) => transmitter.prepare(text).c77;
+    transmitter.emit('ptton', { slot: 30000, c77: bits('CQ K1ABC FN42'), sent: 'CQ K1ABC FN42', freqHz: 1500 });
+    const d = { bits: bits('CQ K1ABC FN42'), freqHz: 1530 };
     assert.equal(qso.isOwn(d, 30000), true);
+    assert.equal(qso.ownTransmission(d, 30000).text, 'CQ K1ABC FN42');
     assert.equal(qso.isOwn(d, 30002), false);
     assert.equal(qso.isOwn({ ...d, freqHz: 800 }, 30000), false);
-    assert.equal(qso.isOwn({ ...d, text: 'CQ G4ABC IO91' }, 30000), false);
+    assert.equal(qso.isOwn({ ...d, bits: bits('CQ G4ABC IO91') }, 30000), false);
 });
 
 test('a new TX frequency applies to a booked transmission, but not to one that has started', async (t) => {
@@ -350,15 +352,15 @@ test('a QSO is logged on the frequencies of my last transmission, not on those s
     qso.halt();
 });
 
-test('callsigns that FT8 can\'t send in the messages of a QSO: transmit stays off, and they are not answered', () => {
+test('what My call has to be before the page can transmit', () => {
     const clock = new SlotClock({ now: () => EVEN_SLOT_MS + 300 });
     const transmitter = new Transmitter({ clock });
     transmitter.output = null;
     const qso = new QsoController({ clock, transmitter });
     for (const [call, blocker] of [
-        ['', 'call'], ['K1ABC', null], ['K1ABC/P', null], ['k1abc/r', null], ['VK3AAA', null], ['E51ABC', null], ['VK3FABC', 'standardCall'],
-        ['PJ4/K1ABC', 'standardCall'], ['K1ABC/7', 'standardCall'], ['K1ABC/QRP', 'standardCall'], ['GB100RSGB', 'standardCall'], ['YW18FIFA', 'standardCall'],
-        ['NOTACALLSIGN', 'standardCall'], ['VK3', 'standardCall'], ['A', 'standardCall'], ['FN42', 'standardCall'], ['K1ABC FN42', 'standardCall'], ['CQ', 'standardCall'],
+        ['', 'call'], ['K1ABC', null], ['K1ABC/P', null], ['k1abc/r', null], ['VK3AAA', null], ['E51ABC', null], ['VK3FABC', null],
+        ['PJ4/K1ABC', null], ['K1ABC/7', null], ['K1ABC/QRP', null], ['GB100RSGB', null], ['YW18FIFA', null],
+        ['NOTACALLSIGN', 'validCall'], ['VKPGO', 'validCall'], ['VK3', 'validCall'], ['VK3PGO/', 'validCall'], ['VK3//PGO', 'validCall'], ['VP2E/G4ABC/P', 'shortCall'], ['VK3PGO/MOBILE', 'shortCall'], ['A', 'validCall'], ['FN42', 'validCall'], ['K1ABC FN42', 'validCall'], ['CQ', 'validCall'],
     ]) {
         qso.setStation(call, 'FN42');
         assert.equal(qso.blocker(), blocker, call);
@@ -366,14 +368,19 @@ test('callsigns that FT8 can\'t send in the messages of a QSO: transmit stays of
         if (blocker) { qso.setEnabled(true); assert.equal(qso.enabled, false); }
     }
     for (const [me, dx, ok] of [
-        ['K1ABC', 'WA9XYZ', true], ['K1ABC', 'WA9XYZ/P', true], ['K1ABC/P', 'WA9XYZ/P', true], ['K1ABC', 'YW18FIFA', false], ['K1ABC', 'PJ4/W9XYZ', false],
-        ['', 'WA9XYZ', true], ['', 'YW18FIFA', false],
+        ['K1ABC', 'WA9XYZ', true], ['K1ABC', 'WA9XYZ/P', true], ['K1ABC/P', 'WA9XYZ/P', true], ['K1ABC', 'YW18FIFA', true], ['K1ABC', 'PJ4/W9XYZ', true],
+        ['', 'WA9XYZ', true], ['', 'YW18FIFA', true],
     ]) {
         qso.setStation(me, 'FN42');
         assert.equal(qso.canSend(dx), ok, `${me} to ${dx}`);
     }
+    // A station with a nonstandard callsign doesn't send its grid.
+    for (const [call, grid, blocker] of [['VK3FABC', '', null], ['VK3FABC', 'QF', 'grid'], ['K1ABC', '', 'grid']]) {
+        qso.setStation(call, grid);
+        assert.equal(qso.blocker(), blocker, `${call} ${grid}`);
+    }
     // Every message of a QSO that is allowed is sent as it is shown.
-    for (const [me, dx] of [['K1ABC', 'WA9XYZ'], ['K1ABC/P', 'WA9XYZ'], ['K1ABC/P', 'WA9XYZ/P'], ['VK3AAA', 'E51ABC']]) {
+    for (const [me, dx] of [['K1ABC', 'WA9XYZ'], ['K1ABC/P', 'WA9XYZ'], ['K1ABC/P', 'WA9XYZ/P'], ['VK3AAA', 'E51ABC'], ['VK3FABC', 'E51ABC']]) {
         qso.setStation(me, 'FN42');
         const { bits, text } = { bits: transmitter.prepare(`CQ ${dx} EN52`).c77, text: `CQ ${dx} EN52` };
         assert.equal(qso.answer({ slot: 1, bits, text, snr: -3 }), true, `${me} answers ${dx}`);
@@ -387,11 +394,11 @@ test('a message that cannot be sent turns transmit off and is reported', async (
     qso.halt();
     const errors = [];
     qso.addEventListener('error', (e) => errors.push(e.detail.message));
-    qso.seq.dxCall = 'PJ4/W9XYZ'; // the checks before this normally prevent it
+    qso.seq.dxCall = 'PJ4/WA9XYZ/P'; // 12 characters. The checks before this normally prevent it
     qso.choose('tx2');
     qso.setEnabled(true);
     assert.equal(errors.length, 1);
-    assert.match(errors[0], /"PJ4\/W9XYZ K1ABC -10" can't be sent/);
+    assert.match(errors[0], /"<PJ4\/WA9XYZ\/P> K1ABC -10" can't be sent/);
     assert.equal(qso.enabled, false);
     assert.equal(transmitter.current, null);
 });

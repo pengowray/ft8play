@@ -3,6 +3,7 @@
 
 import { STATE } from './sequencer.js';
 import { utcTime } from './band_activity.js';
+import { callsInMessage, sendsGrid } from './callsigns.js';
 
 // The list has room for 6 rows (see qso.css): an expected QSO has 5 messages or fewer, and the row
 // that says when the QSO is logged. If a QSO takes more, the oldest rows are left out, and then the
@@ -27,21 +28,25 @@ const R_REPORT = ['R', unknown('report')]; // such as R-12
 
 /** The words of a message that has not been sent or received yet. */
 function expectedWords(key, seq) {
-    const me = seq.myCall || unknown('my call');
-    const grid = seq.myGrid || unknown('my grid');
-    const dx = seq.dxCall || unknown('their call');
+    const me = { call: seq.myCall, name: 'my call' }, dx = { call: seq.dxCall ?? '', name: 'their call' };
+    const calls = (to, from, hasGridOrReport) => callsInMessage(to.call, from.call, hasGridOrReport).map((text, i) => {
+        const { call, name } = [to, from][i];
+        return call ? text : unknown(text ? `<${name}>` : name);
+    });
+    const myGrid = sendsGrid(me.call) ? [seq.myGrid || unknown('my grid')] : [];
+    const theirGrid = sendsGrid(dx.call) ? [unknown('their grid')] : [];
     const report = seq.sentReport;
     return {
-        tx6: ['CQ', me, grid],
-        grid: [me, dx, unknown('their grid')],
-        tx1: [dx, me, grid],
-        report: [me, dx, unknown('report')],
-        tx2: [dx, me, report ?? unknown('report')],
-        'R-report': [me, dx, ...R_REPORT],
-        tx3: [dx, me, ...(report ? [`R${report}`] : R_REPORT)],
-        RR73: [me, dx, 'RR73'],
-        tx4: [dx, me, 'RR73'],
-        tx5: [dx, me, '73'],
+        tx6: ['CQ', me.call || unknown(me.name), ...myGrid],
+        grid: [...calls(me, dx, theirGrid.length > 0), ...theirGrid],
+        tx1: [...calls(dx, me, myGrid.length > 0), ...myGrid],
+        report: [...calls(me, dx, true), unknown('report')],
+        tx2: [...calls(dx, me, true), report ?? unknown('report')],
+        'R-report': [...calls(me, dx, true), ...R_REPORT],
+        tx3: [...calls(dx, me, true), ...(report ? [`R${report}`] : R_REPORT)],
+        RR73: [...calls(me, dx, false), 'RR73'],
+        tx4: [...calls(dx, me, false), 'RR73'],
+        tx5: [...calls(dx, me, false), '73'],
     }[key].map((w) => (typeof w === 'string' ? { text: w } : w));
 }
 
@@ -149,10 +154,11 @@ function heading(seq, { preview, enabled }) {
     return sentAgain(seq) ?? `QSO with ${dxCall}`;
 }
 
-/** If the station has repeated its R+report or RR73 after the QSO was complete: what it sent. Otherwise null. */
+/** If the station has repeated its call, R+report or RR73 after the QSO was complete: what it did. Otherwise null. */
 function sentAgain(seq) {
     const received = lastReceived(seq);
     if (!seq.signedOff || !received?.again || received.key === '73') return null;
+    if (received.key === 'grid') return `${seq.dxCall} called you again`;
     return `${seq.dxCall} sent ${received.text.split(' ').at(-1)} again`;
 }
 

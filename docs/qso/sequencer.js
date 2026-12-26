@@ -9,6 +9,7 @@
 //   tx4  D M RR73    acknowledge, and sign off
 //   tx5  D M 73      sign off
 //   tx6  CQ M G      call CQ
+// With a nonstandard callsign, one of the two is in < >, and M may have no grid: see callsigns.js.
 //
 // Calling CQ:     tx6 ... they call me (grid) -> tx2 -> they send R+report -> tx4 -> done
 //                 (they may skip their grid and send a report straight away -> tx3)
@@ -17,7 +18,8 @@
 // A QSO is logged when it is complete: after sending RR73 (tx4), or on hearing their RR73, RRR
 // or 73 after my R+report has been on air. My 73 (tx5) is still sent after an RR73 or RRR.
 
-import { parseMessageParts } from '../ft8_parts.js';
+import { parseMessageParts, senderOf } from '../ft8_parts.js';
+import { callsInMessage, sendsGrid } from './callsigns.js';
 
 export const STATE = {
     IDLE: 'idle',             // not transmitting
@@ -37,11 +39,8 @@ export function formatReport(snr) {
 
 const stripHash = (call) => (call || '').replace(/[<>]/g, '');
 
-/** Whether a decoded message can be answered: it must contain the sender's full callsign. */
-export function canAnswer(decode) {
-    const p = parseMessageParts(decode.bits, decode.text);
-    return !!p?.from?.text && !p.from.hashed;
-}
+/** Whether a decoded message can be answered: the sender's callsign must be known. */
+export const canAnswer = (decode) => senderOf(decode) != null;
 
 // What the other station's messages to me are called here, by their last part (see ft8_parts.js).
 const RECEIVED_AS = { grid: 'grid', none: 'grid', report: 'report', 'R-report': 'R-report', RRR: 'RR73', RR73: 'RR73', 73: '73' };
@@ -130,13 +129,15 @@ export class Sequencer {
 
     /** The standard messages for the current DX station. */
     messages() {
-        const D = this.dxCall ?? '', M = this.myCall, G = this.myGrid, R = this.sentReport ?? '-10';
+        const D = this.dxCall ?? '', M = this.myCall, R = this.sentReport ?? '-10';
+        const G = sendsGrid(M) ? this.myGrid : '';
+        const text = (end, hasGridOrReport) => [...callsInMessage(D, M, hasGridOrReport), end].join(' ').trim();
         return {
-            tx1: `${D} ${M} ${G}`.trim(),
-            tx2: `${D} ${M} ${R}`,
-            tx3: `${D} ${M} R${R}`,
-            tx4: `${D} ${M} RR73`,
-            tx5: `${D} ${M} 73`,
+            tx1: text(G, !!G),
+            tx2: text(R, true),
+            tx3: text(`R${R}`, true),
+            tx4: text('RR73', false),
+            tx5: text('73', false),
             tx6: `CQ ${M} ${G}`.trim(),
         };
     }
@@ -165,7 +166,7 @@ export class Sequencer {
     answer(decode, { slotEven }) {
         if (!canAnswer(decode)) return false;
         const p = parseMessageParts(decode.bits, decode.text);
-        const from = stripHash(p.from.text);
+        const from = senderOf(decode);
         if (!this.canSend(from)) return false;
         const key = this.isToMe(p) ? RECEIVED_AS[p.tail] : null;
         this.reset();
@@ -213,7 +214,7 @@ export class Sequencer {
     /** Whether a decode is a message to me from the station of this QSO. */
     isFromDx(decode) {
         const p = parseMessageParts(decode.bits, decode.text);
-        return !!p && !!this.dxCall && this.isToMe(p) && stripHash(p.from?.text) === this.dxCall;
+        return !!p && !!this.dxCall && this.isToMe(p) && senderOf(decode) === this.dxCall;
     }
 
     /**
@@ -226,7 +227,7 @@ export class Sequencer {
         for (const d of decodes) {
             const p = parseMessageParts(d.bits, d.text);
             if (!p || !this.isToMe(p)) continue;
-            const key = RECEIVED_AS[p.tail], from = stripHash(p.from?.text);
+            const key = RECEIVED_AS[p.tail], from = senderOf(d);
             if (!key || !from) continue;
             if (this.state === STATE.CQ) {
                 // The first station to answer my CQ. An RR73 or 73 is not an answer: the QSO is complete for

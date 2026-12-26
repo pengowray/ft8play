@@ -163,8 +163,8 @@
         <p id="station-line" class="station-line" hidden>My station: <strong id="station-text"></strong> <button type="button" id="station-edit" class="icon" title="Edit My call, My grid and Country. They are saved in this browser."></button></p>
         <div id="station-form">
             <div class="station-fields">
-                <label>My call <input id="my-call" autocomplete="off" spellcheck="false" placeholder="e.g. K1ABC"></label>
-                <label>My grid <input id="my-grid" autocomplete="off" spellcheck="false" placeholder="e.g. FN42"></label>
+                <label><span>My call <span id="my-call-kind" hidden>(nonstandard)</span></span><input id="my-call" autocomplete="off" spellcheck="false" placeholder="e.g. K1ABC"></label>
+                <label><span>My grid <span id="my-grid-kind" hidden title="Saved in your log but not sent. FT8 messages have no room for both a nonstandard callsign in full and a grid.">(log only)</span></span><input id="my-grid" autocomplete="off" spellcheck="false" placeholder="e.g. FN42"></label>
                 <label>Country you transmit from <select id="my-country"></select></label>
                 <button type="button" id="station-done">Done</button>
             </div>

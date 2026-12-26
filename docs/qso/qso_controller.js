@@ -12,6 +12,8 @@
 // 'logged' (detail: a completed QSO, with the dial and audio frequencies it was made on), 'error'
 // (detail: an Error, after which transmitting is off).
 
+import { senderOf } from '../ft8_parts.js';
+import { MAX_CALL_LENGTH, isCallsign, isStandardCall } from './callsigns.js';
 import { Sequencer, STATE } from './sequencer.js';
 
 // A message decided up to this long after its slot began is still sent in that slot (as
@@ -43,7 +45,7 @@ export class QsoController extends EventTarget {
         this.booked = null;       // slot index of a booked transmission
         this.sentSlot = null;     // slot index in which `next` was last sent to its end
         this.stoppedQso = null;   // station of a QSO the user stopped before it was complete
-        this.sent = [];           // my latest transmissions: { slot, text, freqHz, seq, dialHz }
+        this.sent = [];           // my latest transmissions: { slot, c77, text, freqHz, seq, dialHz }
         // While calling CQ, one CQ is left out now and then to receive in that slot: a radio doesn't
         // receive while it transmits, so another station on my frequency would not be noticed.
         this.listenBetweenCqs = false;
@@ -60,12 +62,12 @@ export class QsoController extends EventTarget {
         this.previous = null;     // the last log entry, while its station may repeat its last message
         // The last QSO that the user stopped after a report was sent: { dxCall, sentReport, dxGrid, startTime }
         this.unfinished = null;
-        this.standard = new Map(); // see isStandard()
+        this.sendable = new Map(); // see isSendable()
 
         this.tx.addEventListener('done', (e) => this.onTxDone(e.detail));
         this.tx.addEventListener('ptton', (e) => {
-            const { slot, sent, freqHz, seq } = e.detail;
-            this.sent = [...this.sent.slice(-99), { slot, text: sent, freqHz, seq, dialHz: this.dialHz() }];
+            const { slot, c77, sent, freqHz, seq } = e.detail;
+            this.sent = [...this.sent.slice(-99), { slot, c77, text: sent, freqHz, seq, dialHz: this.dialHz() }];
         });
         // Not at 'ptton': if the radio can't be keyed, nothing is sent.
         this.tx.addEventListener('audiostart', (e) => {
@@ -83,22 +85,26 @@ export class QsoController extends EventTarget {
         return !!this.seq && tx.seq === this.seq && tx.qsoNumber === this.seq.qsoNumber;
     }
 
-    /** Whether this can be sent unchanged as a standard message (FT8 message type 1 or 2), and not as free text. */
-    isStandard(text) {
-        if (!this.standard.has(text)) {
+    /** Whether this can be sent unchanged, as a message with callsigns (FT8 message type 1, 2 or 4) and not as free text. */
+    isSendable(text) {
+        if (!this.sendable.has(text)) {
             let ok = false;
-            try { ok = /(001|010)$/.test(this.tx.prepare(text).c77); } catch { /* it can't be sent at all */ }
-            this.standard.set(text, ok);
+            try { ok = /(001|010|100)$/.test(this.tx.prepare(text).c77); } catch { /* it can't be sent at all */ }
+            this.sendable.set(text, ok);
         }
-        return this.standard.get(text);
+        return this.sendable.get(text);
     }
 
     /**
-     * Whether the messages of a QSO with this station can be sent. Not if its callsign is a nonstandard
-     * one, such as VK3FABC, GB100RSGB or PJ4/K1ABC: those need other forms of the messages.
+     * Whether the messages of a QSO with this station can be sent. Not if both callsigns are nonstandard,
+     * such as VK3FABC and GB100RSGB, or if one is and the other ends in /P or /R: see callsigns.js.
      */
     canSend(call) {
-        return this.isStandard(this.blocker() ? `CQ ${call} AA00` : `${call} ${this.myCall} RR73`);
+        // K1ABC and FN42 stand in for a My call or a My grid that the user still has to enter.
+        const seq = new Sequencer({ myCall: this.callBlocker() ? 'K1ABC' : this.myCall, myGrid: this.gridBlocker() ? 'FN42' : this.myGrid });
+        seq.beginQso(call);
+        const { tx6, ...toThem } = seq.messages();
+        return Object.values(toThem).every((text) => this.isSendable(text));
     }
 
     setStation(myCall, myGrid) {
@@ -110,12 +116,31 @@ export class QsoController extends EventTarget {
         this.changed();
     }
 
-    /** What must be entered before transmit can be enabled: 'call', 'standardCall', 'grid', or null if nothing. */
+    /** What must be entered or corrected before transmit can be enabled: see callBlocker() and gridBlocker(). */
     blocker() {
-        if (!this.myCall) return 'call';
-        if (!this.isStandard(`CQ ${this.myCall} AA00`)) return 'standardCall';
-        if (!/^[A-R]{2}\d{2}([A-X]{2})?$/.test(this.myGrid)) return 'grid';
-        return null;
+        return this.callBlocker() ?? this.gridBlocker();
+    }
+
+    /** 'call' if My call is empty, 'shortCall' if it has to be shorter, 'validCall' if it can't be a callsign, or null. */
+    callBlocker() {
+        const { myCall } = this;
+        if (!myCall) return 'call';
+        if (!isCallsign(myCall)) return 'validCall';
+        if (myCall.length > MAX_CALL_LENGTH) return 'shortCall';
+        return this.isSendable(`CQ ${myCall}${isStandardCall(myCall) ? ' AA00' : ''}`) ? null : 'validCall';
+    }
+
+    /** 'grid' if My grid is missing or can't be a grid, or null. It can be empty if My call is nonstandard. */
+    gridBlocker() {
+        const { myGrid } = this;
+        // The messages of a station with a nonstandard callsign have no grid, but the log has it.
+        if (!myGrid && this.myCallIsNonstandard) return null;
+        return /^[A-R]{2}\d{2}([A-X]{2})?$/.test(myGrid) ? null : 'grid';
+    }
+
+    /** Whether My call is valid but nonstandard, such as VK3FABC. My grid is then not sent. */
+    get myCallIsNonstandard() {
+        return !this.callBlocker() && !isStandardCall(this.myCall);
     }
 
     /**
@@ -205,8 +230,8 @@ export class QsoController extends EventTarget {
 
     newSequencer() {
         return new Sequencer({
-            // Without a nonstandard My call: a preview then has "my call" in place of messages that can't be sent.
-            myCall: this.blocker() === 'standardCall' ? '' : this.myCall, myGrid: this.myGrid, now: () => this.clock.now(),
+            // Without a My call that isn't valid: a preview then has "my call" in place of messages that can't be sent.
+            myCall: this.callBlocker() ? '' : this.myCall, myGrid: this.myGrid, now: () => this.clock.now(),
             canSend: (call) => this.canSend(call), previous: this.previous,
             unfinished: (call) => {
                 if (this.unfinished?.dxCall !== call) return null;
@@ -287,10 +312,15 @@ export class QsoController extends EventTarget {
         this.tx.halt();
     }
 
-    /** Whether a decode is one of my own transmissions, heard by this page's receiver. */
-    isOwn(decode, slot) {
+    /** My transmission that this decode is, if this page's receiver has heard it. */
+    ownTransmission(decode, slot) {
         // A second receiver can be some tens of Hz off.
-        return this.sent.some((t) => t.slot === slot && t.text === decode.text && Math.abs(t.freqHz - decode.freqHz) < 100);
+        return this.sent.find((t) => t.slot === slot && t.c77 === decode.bits && Math.abs(t.freqHz - decode.freqHz) < 100);
+    }
+
+    /** Whether a decode is one of my own transmissions. */
+    isOwn(decode, slot) {
+        return !!this.ownTransmission(decode, slot);
     }
 
     /** Whether I transmitted in this slot. */
@@ -315,7 +345,7 @@ export class QsoController extends EventTarget {
         const decodes = result.decodes.map(d => ({ ...d, slot: result.slot, slotEven: this.clock.isEvenSlot(result.slot) }));
         const before = this.state;
         // Ignore my own transmissions heard back.
-        if (this.seq.onDecodes(decodes.filter(d => !d.text.split(' ').slice(1, 2).includes(this.myCall)))) {
+        if (this.seq.onDecodes(decodes.filter((d) => senderOf(d) !== this.myCall))) {
             this.sentSlot = null; // the reply has come
         }
         this.log.push(...this.takeCompleted());

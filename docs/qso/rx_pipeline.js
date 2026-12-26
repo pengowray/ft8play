@@ -54,11 +54,25 @@ export class RxPipeline extends EventTarget {
 
     /** My callsign, for hash lookups (WSJT-X shows <MYCALL> for my hashed call). */
     setMyCall(call) {
-        this.packer.mycall13 = (call || '').trim().toUpperCase();
+        this.setPackerCall('mycall13', call);
     }
 
+    /**
+     * The station of the QSO. If its callsign is nonstandard, its messages contain my call as a code of 12 bits,
+     * which many callsigns share: the message is then for me, and not for another station with the same code.
+     */
     setDxCall(call) {
-        this.packer.dxcall13 = (call || '').trim().toUpperCase();
+        this.setPackerCall('dxcall13', call);
+    }
+
+    /**
+     * Without a callsign, everything that the packer keeps about the last one is cleared. Otherwise it writes <> for a
+     * message with the last one's code, and ignores the same callsign when it is set again.
+     */
+    setPackerCall(field, call) {
+        const { packer } = this;
+        packer[field] = (call || '').trim().toUpperCase();
+        if (packer[field].length < 3) Object.assign(packer, { [field]: '', [`${field}_0`]: '', [`${field}_set`]: false });
     }
 
     /**
